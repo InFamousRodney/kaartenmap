@@ -324,11 +324,13 @@ function changeText(e){
   const c=cardOf(e.sid,e.num), v=c&&hasRev(c)?(e.r?"reverse holo":"gewone versie"):"aantal";
   return `${c?c[1]:e.num}: ${v} ${e.from} → ${e.to}`;
 }
+/* Draait alleen het verschil van die ene wijziging terug, zodat latere wijzigingen aan dezelfde kaart blijven staan */
 function undo(e){
-  if(!setCount(e.sid,e.num,e.from,!!e.r))return;
+  const cur=(e.r?rcount:count)(e.sid,e.num), n=Math.max(0,cur-(e.to-e.from));
+  if(!setCount(e.sid,e.num,n,!!e.r))return;
   log=log.filter(x=>x!==e);lsSet(LS_LOG,log);
   render(false);if(sheetRef)drawSheet();
-  toast("Teruggezet. "+changeText({...e,from:e.to,to:e.from}));
+  toast("Teruggezet. "+changeText({...e,from:cur,to:n}));
 }
 
 /* ---------- opslag ---------- */
@@ -601,6 +603,7 @@ function viewValue(){
 
 let current={view:"sets",set:null};
 function route(){
+  if(sheetRef){$("scrim").hidden=true;sheetRef=null}      // een open venster hoort bij het scherm dat je verlaat
   const h=(location.hash||"#sets").slice(1);
   if(h.startsWith("set-")&&SET_BY_ID[h.slice(4)]){if(!current.set||current.set.id!==h.slice(4)){setQuery="";pageIdx=0;showSearch=false}current={view:"set",set:SET_BY_ID[h.slice(4)]}}
   else if(h==="ontbreekt"||h==="waarde")current={view:h,set:null};
