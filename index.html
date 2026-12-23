@@ -103,6 +103,40 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:999p
 .search{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:11px 16px;font-size:16px;margin:14px 0 0}
 .search::placeholder{color:var(--muted)}
 
+/* Mappen: elke set is een verzamelmap met rug, stiksel en etiket; binnenin insteekbladen van 3 bij 3 */
+.shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+.binder{position:relative;display:flex;flex-direction:column;gap:6px;aspect-ratio:4/5;min-width:0;text-align:left;border:0;color:#fff;
+  padding:13px 13px 13px 28px;border-radius:5px 13px 13px 5px;overflow:hidden;
+  background:linear-gradient(135deg,hsl(var(--h) 46% 37%),hsl(var(--h) 54% 23%));
+  box-shadow:0 2px 0 hsl(var(--h) 50% 15%),0 7px 14px rgba(8,11,22,.22)}
+.binder::before,.openhead::before{content:"";position:absolute;left:0;top:0;bottom:0;width:17px;
+  background:linear-gradient(90deg,rgba(0,0,0,.38),rgba(0,0,0,.14) 78%,rgba(255,255,255,.22) 80%,rgba(255,255,255,0) 100%)}
+.binder::after{content:"";position:absolute;inset:5px 5px 5px 22px;border:1px dashed rgba(255,255,255,.3);border-radius:2px 9px 9px 2px;pointer-events:none}
+.binder .plate{flex:0 0 36%;min-height:0;background:rgba(255,255,255,.95);border-radius:8px;display:flex;align-items:center;justify-content:center;padding:7px}
+.binder .plate img{max-width:100%;max-height:100%;object-fit:contain}
+.binder .plate.nologo{display:none}
+.binder .bname{font:800 15px/1.15 var(--display);overflow-wrap:anywhere}
+.binder .bmeta{font-size:11px;opacity:.8}
+.binder .bfoot{margin-top:auto;display:grid;gap:5px}
+.binder .bcount{display:flex;justify-content:space-between;gap:6px;font-size:12px;font-weight:700}
+.binder .bar{background:rgba(255,255,255,.26)}
+.binder .bar span{background:#fff}
+.binder .done{background:#fff;color:hsl(var(--h) 54% 23%);border-radius:999px;padding:1px 7px;font-size:11px}
+.openhead{position:relative;overflow:hidden;color:#fff;padding:16px 16px 16px 32px;border-radius:5px 16px 16px 5px;margin-bottom:12px;
+  background:linear-gradient(135deg,hsl(var(--h) 46% 37%),hsl(var(--h) 54% 23%))}
+.openhead p{margin:6px 0 0;font-size:13px;opacity:.85}
+.page{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:4px 12px 12px 4px;padding:9px 9px 9px 30px;margin-bottom:14px;
+  box-shadow:0 2px 5px rgba(8,11,22,.07)}
+.page::before{content:"";position:absolute;left:9px;top:0;bottom:0;width:12px;
+  background:radial-gradient(circle,var(--bg) 0 4.5px,var(--line) 5px 6px,transparent 6.5px) 50% 0/12px 25% repeat-y}
+.pagelbl{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 7px}
+.page .grid{gap:6px}
+.page .card,.slot{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px 4px 5px}
+.page .chk,.page .rv{top:8px}
+.page .chk{right:8px}.page .rv{left:8px}
+.slot{display:block;padding-bottom:22px}
+.slot::before{content:"";display:block;aspect-ratio:245/337;border-radius:6px;border:1.5px dashed var(--line)}
+
 .crow{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;
   background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .crow i{width:10px;height:34px;border-radius:4px;background:var(--t)}
@@ -140,7 +174,7 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 <body>
 <div id="app"><p class="muted">Kaartenmap laden…</p></div>
 <nav aria-label="Hoofdmenu">
-  <a href="#sets" data-tab="sets">Sets</a>
+  <a href="#sets" data-tab="sets">Mappen</a>
   <a href="#ontbreekt" data-tab="ontbreekt">Ontbreekt</a>
   <a href="#waarde" data-tab="waarde">Waarde</a>
 </nav>
@@ -260,6 +294,16 @@ function tile(s,c,tag="button",big){
     <span class="cap"><span class="num">${esc(c[0])} · ${esc(rarShort(c))}</span><span class="pr num">${money(c[4])}</span></span>
     <span class="chk num">${t>1?"×"+t:"✓"}</span><span class="rv">R</span></${tag}>`;
 }
+function binder(s){
+  const st=setStats(s), pct=st.total?Math.round(st.have/st.total*100):0;
+  return `<button class="binder" style="--h:${s.hue}" data-set="${s.id}" aria-label="Map ${esc(s.name)}, ${st.have} van ${st.total} kaarten">
+    ${s.ib?`<span class="plate"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/logo.webp" onerror="this.parentNode.classList.add('nologo')"></span>`:""}
+    <span class="bname">${esc(s.name)}</span>
+    <span class="bmeta">${esc(s.series)} · ${s.date.slice(0,4)}</span>
+    <span class="bfoot"><span class="bcount num"><span>${st.have} / ${st.total}</span>${st.have===st.total?'<span class="done">Compleet</span>':st.have?`<span>${money(st.value)}</span>`:""}</span>
+      <span class="bar"><span style="width:${pct}%"></span></span></span>
+  </button>`;
+}
 function setRow(s){
   const st=setStats(s), pct=st.total?Math.round(st.have/st.total*100):0;
   return `<button class="setrow" data-set="${s.id}">
@@ -283,9 +327,9 @@ function viewSets(){
   <input class="search" id="q" type="search" placeholder="Zoek een kaart op naam" aria-label="Zoek een kaart op naam" value="${esc(query)}" autocomplete="off">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
-  ${started.length?`<h2>Mee bezig</h2><div class="list">${started.sort((a,b)=>b.date.localeCompare(a.date)).map(setRow).join("")}</div>`
-    :`<h2>Zo begin je</h2><div class="empty">Kies hieronder een set en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
-  <h2>Alle sets</h2><div class="list">${newest.map(setRow).join("")}</div>
+  ${started.length?`<h2>Mee bezig</h2><div class="shelf">${started.sort((a,b)=>b.date.localeCompare(a.date)).map(binder).join("")}</div>`
+    :`<h2>Zo begin je</h2><div class="empty">Kies hieronder een map en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
+  <h2>Alle mappen</h2><div class="shelf">${newest.map(binder).join("")}</div>
   <h2>Back-up</h2>
   <p class="muted small">Je verzameling staat alleen op dit toestel. Maak af en toe een back-up, dan kun je hem terugzetten op een nieuwe telefoon.</p>
   <div class="backup"><button class="btn ghost" data-backup="export">Back-up maken</button><button class="btn ghost" data-backup="import">Back-up terugzetten</button></div>
@@ -327,12 +371,15 @@ function setHead(s){
 }
 function gridHtml(s){
   const cs=visibleCards(s);
-  return cs.length?`<div class="grid" id="grid">${cs.map(c=>tile(s,c)).join("")}</div>`
+  const pages=[];for(let i=0;i<cs.length;i+=9)pages.push(cs.slice(i,i+9));
+  return cs.length?pages.map((pg,i)=>`<section class="page" aria-label="Pagina ${i+1}">
+      <div class="pagelbl num"><span>Pagina ${i+1} van ${pages.length}</span>${ui.sort==="nummer"?`<span>nr. ${esc(pg[0][0])}–${esc(pg[pg.length-1][0])}</span>`:""}</div>
+      <div class="grid">${pg.map(c=>tile(s,c)).join("")}${'<span class="slot" aria-hidden="true"></span>'.repeat(9-pg.length)}</div></section>`).join("")
     :`<div class="empty">${setQuery.trim()?"Geen kaart gevonden in deze set.":ui.filter==="heb"?"Je hebt nog geen kaarten uit deze set aangetikt.":"Deze set is compleet. Er ontbreekt niets meer."}</div>`;
 }
 function viewSet(s){
-  return `<div class="top"><button class="back" data-go="sets">‹ Sets</button>${statusHtml()}</div>
-  <h1>${esc(s.name)}</h1><p class="muted small">${esc(s.series)} · ${s.date.slice(0,4)} · ${s.printed} genummerd, ${s.cards.length} in totaal</p>
+  return `<div class="top"><button class="back" data-go="sets">‹ Mappen</button>${statusHtml()}</div>
+  <div class="openhead" style="--h:${s.hue}"><h1>${esc(s.name)}</h1><p>${esc(s.series)} · ${s.date.slice(0,4)} · ${s.printed} genummerd, ${s.cards.length} in totaal</p></div>
   <div id="sethead">${setHead(s)}</div>
   <div class="controls">
     ${seg("filter",[["alles","Alles"],["heb","Heb ik"],["mis","Mis ik"]],ui.filter)}
@@ -476,6 +523,7 @@ addEventListener("hashchange",route);
   try{
     const data=await (await fetch("cards.json")).json();
     META=data[0];SETS=data.slice(1);SETS.forEach(s=>SET_BY_ID[s.id]=s);
+    [...SETS].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).forEach((s,i)=>s.hue=Math.round(i*137.5)%360);
   }catch{
     $("app").innerHTML='<div class="empty">De kaartlijsten konden niet worden geladen. Controleer je verbinding en open de pagina opnieuw.</div>';return;
   }
