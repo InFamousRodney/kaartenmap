@@ -280,6 +280,14 @@ async function importBackup(file){
     owned=d.owned||{};rev=d.rev||{};lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);render(true);toast("Back-up teruggezet.");
   }catch{toast("Dit bestand is geen geldige Kaartenmap-back-up of kaartenlijst.")}
 }
+/* Kaartenlijst ophalen: leest kaartenlijst.json van de site zelf, zodat er geen bestand naar de telefoon hoeft */
+async function fetchList(){
+  let d;
+  try{const r=await fetch("kaartenlijst.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;d=await r.json()}
+  catch{toast("Ophalen lukte niet. Controleer je verbinding en probeer het opnieuw.");return}
+  try{if(d.app!=="kaartenmap"||d.type!=="toevoegen")throw 0;mergeCards(d)}
+  catch{toast("De kaartenlijst op de site is niet geldig.")}
+}
 /* Kaartenlijst toevoegen: {app:"kaartenmap",type:"toevoegen",cards:[{set,num,n,r}]}. Vult aan en verlaagt nooit een aantal. */
 function mergeCards(d){
   if(!Array.isArray(d.cards))throw 0;
@@ -353,8 +361,8 @@ function viewSets(){
     :`<h2>Zo begin je</h2><div class="empty">Kies hieronder een map en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
   <h2>Alle mappen</h2><div class="shelf">${newest.map(binder).join("")}</div>
   <h2>Back-up en kaartenlijst</h2>
-  <p class="muted small">Je verzameling staat alleen op dit toestel. Maak af en toe een back-up, dan kun je hem terugzetten op een nieuwe telefoon. Met een kaartenlijst vul je je verzameling aan zonder iets te vervangen.</p>
-  <div class="backup"><button class="btn ghost" data-backup="export">Back-up maken</button><button class="btn ghost" data-backup="import">Back-up terugzetten</button><button class="btn ghost" data-backup="import">Kaartenlijst toevoegen</button></div>
+  <p class="muted small">Je verzameling staat alleen op dit toestel. Maak af en toe een back-up, dan kun je hem terugzetten op een nieuwe telefoon. Met een kaartenlijst vul je je verzameling aan zonder iets te vervangen; "Kaartenlijst ophalen" haalt de nieuwste lijst van de site.</p>
+  <div class="backup"><button class="btn ghost" data-backup="export">Back-up maken</button><button class="btn ghost" data-backup="import">Back-up terugzetten</button><button class="btn ghost" data-backup="import">Kaartenlijst uit bestand</button><button class="btn" data-backup="fetch">Kaartenlijst ophalen</button></div>
   <input type="file" id="backupfile" accept="application/json,.json" hidden>
   </div>
   ${priceNote()}`;
@@ -533,6 +541,7 @@ document.addEventListener("click",e=>{
   }
   if(t.dataset.go){go(t.dataset.go);return}
   if(t.dataset.backup==="export"){exportBackup();return}
+  if(t.dataset.backup==="fetch"){fetchList();return}
   if(t.dataset.backup==="import"){$("backupfile").click();return}
   if(t.classList.contains("card")&&current.view==="set"){
     const s=current.set,c=s.cards.find(x=>x[0]===t.dataset.num);if(!c)return;
