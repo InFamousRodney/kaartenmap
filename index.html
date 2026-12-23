@@ -232,6 +232,14 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .c4 .nchip{left:auto;right:3px}
 .c4 .eu{display:none}
 .sheet .nchip,.sheet .pchip{display:none}
+.empty,#results h2{overflow-wrap:anywhere}
+:root{--vh:100vh}
+@supports (height:100dvh){:root{--vh:100dvh}}
+/* De pagina wordt nooit hoger dan het scherm: de breedte volgt uit de beschikbare hoogte en het raster */
+#gridwrap .page{margin-left:auto;margin-right:auto;
+  max-width:max(200px,calc((var(--vh) - 262px - (var(--r) - 1) * 6px) / var(--r) * 0.727 * var(--c) + (var(--c) - 1) * 6px + 40px))}
+/* Breed scherm: de melding staat rechtsboven naast de kolom, zodat hij niets bedekt */
+@media (min-width:1000px){.toast,.toast.top{left:auto;right:16px;top:12px;bottom:auto;margin:0;max-width:calc((100vw - 560px) / 2 - 28px);flex-direction:column;align-items:flex-start}}
 .pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px}
 .pager select{flex:1;max-width:260px;text-align:center;text-align-last:center;height:40px}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -503,7 +511,7 @@ function viewSets(){
   <div class="tiles"><div class="tl"><span>Waarde</span><b class="num">${money(value)}</b></div>
     <div class="tl"><span>Kaarten</span><b class="num">${uniq}</b></div>
     <div class="tl"><span>Dubbel</span><b class="num">${copies-uniq}</b></div></div>
-  <input class="search" id="q" type="search" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
+  <input class="search" id="q" type="search" maxlength="60" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
   ${started.length?"":`<h2>Zo begin je</h2><div class="empty">Kies hieronder een map en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
@@ -556,15 +564,15 @@ function visibleCards(s){
   if(ui.sort==="waarde")cs=[...cs].sort((a,b)=>(b[4]??-1)-(a[4]??-1));
   return cs;
 }
-const gridDims=()=>{const [c,r]=String(ui.grid||"3x3").split("x").map(Number);return {cols:c||3,n:(c||3)*(r||3)}};
+const gridDims=()=>{const [c,r]=String(ui.grid||"3x3").split("x").map(Number);return {cols:c||3,rows:r||3,n:(c||3)*(r||3)}};
 const setLine=s=>{const st=setStats(s);return `${st.have} / ${st.total} · ${money(st.value)}`};
 function gridHtml(s){
-  const cs=visibleCards(s), {cols,n}=gridDims(), pages=Math.max(1,Math.ceil(cs.length/n));
+  const cs=visibleCards(s), {cols,rows,n}=gridDims(), pages=Math.max(1,Math.ceil(cs.length/n));
   pageIdx=Math.min(Math.max(0,pageIdx),pages-1);
   if(!setQuery.trim()&&((ui.pages||{})[s.id]|0)!==pageIdx){ui.pages={...(ui.pages||{}),[s.id]:pageIdx};lsSet(LS_UI,ui)}   // per map onthouden waar je was
   if(!cs.length)return `<div class="empty">${setQuery.trim()?"Niet gevonden in deze map.":ui.filter==="heb"?"Je hebt nog geen kaarten uit deze map.":"Deze map is compleet. Er ontbreekt niets meer."}</div>`+elsewhere(s);
   const pg=cs.slice(pageIdx*n,pageIdx*n+n), rng=i=>{const p=cs.slice(i*n,i*n+n);return ui.sort==="nummer"?` · nr. ${p[0][0]}–${p[p.length-1][0]}`:""};
-  return `<section class="page${ui.dim!==false?" dim":""}${ui.backs?" backs":""}${cols>3?" c4":""}" aria-label="Pagina ${pageIdx+1} van ${pages}">
+  return `<section class="page${ui.dim!==false?" dim":""}${ui.backs?" backs":""}${cols>3?" c4":""}" style="--c:${cols};--r:${rows}" aria-label="Pagina ${pageIdx+1} van ${pages}">
       <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${pg.map(c=>tile(s,c)).join("")}${'<span class="slot" aria-hidden="true"></span>'.repeat(n-pg.length)}</div></section>
     <div class="pager"><button class="ib" data-pg="-1" aria-label="Vorige pagina"${pageIdx?"":" disabled"}>${ic("back")}</button>
       <select id="pgsel" aria-label="Ga naar pagina">${Array.from({length:pages},(_,i)=>`<option value="${i}"${i===pageIdx?" selected":""}>Pagina ${i+1} / ${pages}${esc(rng(i))}</option>`).join("")}</select>
@@ -580,7 +588,7 @@ function viewSet(s){
     <button class="ib" data-tog="search" aria-pressed="${showSearch||!!setQuery}" aria-label="Zoeken in deze map">${ic("search")}</button>
     <button class="ib" data-open="panel" aria-label="Indeling, sorteren en filters">${ic("sliders")}</button></div>
   <div class="bar" id="setbar"><span style="width:${pct}%"></span></div>
-  ${showSearch||setQuery?`<input class="search" id="sq" type="search" placeholder="Zoek op naam of nummer" aria-label="Zoek in deze map, met treffers uit andere mappen" value="${esc(setQuery)}" autocomplete="off" style="margin:0 0 10px">`:""}
+  ${showSearch||setQuery?`<input class="search" id="sq" type="search" maxlength="60" placeholder="Zoek op naam of nummer" aria-label="Zoek in deze map, met treffers uit andere mappen" value="${esc(setQuery)}" autocomplete="off" style="margin:0 0 10px">`:""}
   ${fl?`<p class="muted small fnote"><span>Je ziet ${fl}.${pinned.size?" Wat je net hebt geopend of gewijzigd, blijft staan tot je de map verlaat.":""}</span><button data-reset>Alles tonen</button></p>`:""}
   <div id="gridwrap">${gridHtml(s)}</div>`;
 }
