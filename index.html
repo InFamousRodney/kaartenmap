@@ -220,7 +220,9 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .page .chk{right:4px}.page .rv{left:4px}
 .slot{padding-bottom:0}
 .card:not(.have) .pic.img{filter:none;opacity:1}
-.dim .card:not(.have) .pic.img{filter:grayscale(1);opacity:.4}
+.dim .card:not(.have) .pic.img{filter:grayscale(1) contrast(1.15);opacity:.62}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .dim .card:not(.have) .pic.img{filter:grayscale(1);opacity:.4}}
+:root[data-theme="dark"] .dim .card:not(.have) .pic.img{filter:grayscale(1);opacity:.4}
 .dim .card:not(.have) .pchip{opacity:.75}
 .backs .slot::before{border:0;background:radial-gradient(circle at 50% 50%,#f4f4f4 0 9%,#c93a3a 9.5% 19%,#16255e 19.5% 22%,transparent 22.5%),linear-gradient(135deg,#2c4cab,#16255e)}
 .pchip{position:absolute;left:4px;bottom:4px;background:rgba(13,17,30,.84);color:#fff;border-radius:5px;padding:1px 5px;font-size:11px;font-weight:700;line-height:1.5}
@@ -229,7 +231,7 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .c4 .pchip,.c4 .nchip{padding:1px 3px;left:3px;bottom:3px}
 .c4 .nchip{left:auto;right:3px}
 .c4 .eu{display:none}
-.sheet .nchip{display:none}
+.sheet .nchip,.sheet .pchip{display:none}
 .pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:6px}
 .pager select{flex:1;max-width:260px;text-align:center;text-align-last:center;height:40px}
 .shead{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -340,9 +342,12 @@ function change(s,c,n,isRev){
   if(e.to===e.from)toast(changeText({...e,from,to:n}));else toast(changeText(e),()=>undo(e));
   return true;
 }
+/* Gewone taal: toegevoegd, weggehaald, of van 2 naar 3; de versie alleen erbij als de kaart er twee heeft */
 function changeText(e){
-  const c=cardOf(e.sid,e.num), v=c&&hasRev(c)?(e.r?"reverse holo":"gewone versie"):"aantal";
-  return `${c?c[1]:e.num}: ${v} ${e.from} → ${e.to}`;
+  const c=cardOf(e.sid,e.num), nm=c?c[1]:e.num, v=c&&hasRev(c)?(e.r?" (reverse holo)":" (gewone versie)"):"";
+  if(e.from===0&&e.to===1)return `${nm} toegevoegd${v}`;
+  if(e.to===0&&e.from===1)return `${nm} weggehaald${v}`;
+  return `${nm}: van ${e.from} naar ${e.to}${v}`;
 }
 /* Draait alleen het verschil van die ene wijziging terug, zodat latere wijzigingen aan dezelfde kaart blijven staan */
 function undo(e){
@@ -479,7 +484,7 @@ function mrow(s){
     <span class="mm"><span class="nm">${esc(s.name)}</span><span class="muted small">${s.series===s.name?"":esc(s.series)+" · "}${s.date.slice(0,4)}</span><span class="bar"><span style="width:${pct}%"></span></span></span>
     <span class="rt num"><b>${st.have} / ${st.total}</b>${st.have?`<span class="muted small">${money(st.value)}</span>`:""}</span></button>`;
 }
-const SET_SORTS=[["compleet","Meest compleet"],["waarde","Hoogste waarde"],["nieuw","Nieuwste set"],["bewerkt","Laatst bewerkt"],["naam","Op naam"]];
+const SET_SORTS=[["compleet","Meest compleet"],["waarde","Hoogste waarde"],["nieuw","Nieuwste map"],["bewerkt","Laatst bewerkt"],["naam","Op naam"]];
 function viewSets(){
   let uniq=0,copies=0,value=0;const stats=new Map();
   for(const s of SETS){const st=setStats(s);stats.set(s,st);uniq+=st.have;copies+=st.copies;value+=st.value}
@@ -586,7 +591,7 @@ function cardRow(s,c,extra){
 }
 function viewMissing(){
   const started=SETS.filter(s=>setStats(s).have>0);
-  if(!started.length)return `<div class="top"><h1>Ontbreekt</h1></div><div class="empty">Hier komt je zoeklijst: de kaarten die je nog mist in de sets waar je mee bezig bent. Tik eerst bij Sets een paar kaarten aan.</div>`;
+  if(!started.length)return `<div class="top"><h1>Ontbreekt</h1></div><div class="empty">Hier komt je zoeklijst: de kaarten die je nog mist in de mappen waar je mee bezig bent. Tik eerst bij Mappen een paar kaarten aan.</div>`;
   if(ui.missSet&&!started.some(s=>s.id===ui.missSet))ui.missSet="";
   const rows=[];let cost=0,n=0;
   for(const s of started){ if(ui.missSet&&ui.missSet!==s.id)continue;
@@ -600,10 +605,10 @@ function viewMissing(){
     <div class="stat"><b class="num">${money(cost)}</b><span>om alles compleet te maken</span></div>
   </div>
   <div class="controls">
-    <select id="missSet" aria-label="Set"><option value="">Alle gestarte sets</option>${started.map(s=>`<option value="${s.id}"${ui.missSet===s.id?" selected":""}>${esc(s.name)}</option>`).join("")}</select>
+    <select id="missSet" aria-label="Map"><option value="">Alle mappen waar je mee bezig bent</option>${started.map(s=>`<option value="${s.id}"${ui.missSet===s.id?" selected":""}>${esc(s.name)}</option>`).join("")}</select>
     ${seg("missSort",[["goedkoop","Goedkoopst eerst"],["duur","Duurst eerst"]],ui.missSort)}
   </div>
-  ${rows.length?`<div class="list">${shown.map(([s,c])=>cardRow(s,c)).join("")}</div>${rows.length>shown.length?`<p class="note">De eerste ${shown.length} van ${rows.length} kaarten. Kies een set om minder te zien.</p>`:""}`
+  ${rows.length?`<div class="list">${shown.map(([s,c])=>cardRow(s,c)).join("")}</div>${rows.length>shown.length?`<p class="note">De eerste ${shown.length} van ${rows.length} kaarten. Kies een map om minder te zien.</p>`:""}`
     :`<div class="empty">Niets meer nodig. Deze selectie is compleet.</div>`}
   ${priceNote()}`;
 }
@@ -611,13 +616,13 @@ function viewValue(){
   const rows=[];let total=0;const perSet=[];
   for(const s of SETS){const st=setStats(s);if(!st.have)continue;perSet.push([s,st]);total+=st.value;
     for(const c of s.cards){const k=count(s.id,c[0])+rcount(s.id,c[0]);if(k)rows.push([s,c,k])}}
-  if(!rows.length)return `<div class="top"><h1>Waarde</h1></div><div class="empty">Zodra je kaarten hebt aangetikt, zie je hier je waardevolste kaarten en de waarde per set.</div>`;
+  if(!rows.length)return `<div class="top"><h1>Waarde</h1></div><div class="empty">Zodra je kaarten hebt aangetikt, zie je hier je waardevolste kaarten en de waarde per map.</div>`;
   rows.sort((a,b)=>(b[1][4]??-1)-(a[1][4]??-1));
   perSet.sort((a,b)=>b[1].value-a[1].value);
   const max=perSet[0][1].value||1;
   return `<div class="top"><h1>Waarde</h1></div>
   <section class="summary"><div><div class="lbl">Totale waarde, dubbele meegeteld</div><div class="big num">${money(total)}</div></div></section>
-  <h2>Per set</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" data-set="${s.id}">
+  <h2>Per map</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" data-set="${s.id}">
     <span class="name">${esc(s.name)}</span><span class="val num">${money(st.value)}</span>
     <span class="bar"><span style="width:${Math.max(2,st.value/max*100)}%;background:var(--accent)"></span></span></button>`).join("")}</div>
   <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,50).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>
