@@ -334,7 +334,7 @@ let rev={};              // {setId:{kaartnummer:aantal}} reverse holo
 let query="", setQuery="";
 let mode="loading";      // loading | cloud | local
 let db=null; const cloudOk={}, timers={}, chains={};
-let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",ghost:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
+let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
 let pageIdx=0, showSearch=false;
 let jump=null;           // {sid,num}: kaart waar de map op moet openen
@@ -521,8 +521,8 @@ function logoHtml(s){
     :`<span class="lg nolg"><i>${esc(initials(s.name))}</i></span>`;
 }
 function tile(s,c,tag="button",big){
-  const n=count(s.id,c[0]), r=rcount(s.id,c[0]), t=n+r, sleeve=!t&&!big&&!ui.ghost;
-  return `<${tag} class="card${t?" have":""}${r?" rev":""}${!t&&!big&&ui.ghost?" ghost":""}" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-num="${esc(c[0])}"
+  const n=count(s.id,c[0]), r=rcount(s.id,c[0]), t=n+r, sleeve=!t&&!big&&!!ui.sleeve;   // standaard het grijze plaatje; het lege hoesje is een keuze
+  return `<${tag} class="card${t?" have":""}${r?" rev":""}${!t&&!big&&!ui.sleeve?" ghost":""}" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-num="${esc(c[0])}"
     aria-label="${esc(c[1])}, nummer ${esc(c[0])}, ${t?t+" in bezit":"ontbreekt"}, ${money(shownPrice(s,c))}">
     ${sleeve?`<span class="pic sleeve"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></span>`:picHtml(s,c,big)}
     ${big?"":`<span class="cap2 num"><span>${ui.numOn!==false&&!sleeve?esc(c[0]):""}</span><span>${ui.priceOn!==false?capPrice(s,c):""}</span></span>`}
@@ -764,7 +764,7 @@ function panelHtml(){
     ${seg("sortv",[["nummer","Op nummer"],["waarde","Op waarde"]],ui.sort)}
     <h2>Tonen</h2>
     ${seg("filter",[["alles","Alles"],["heb","Heb ik"],["mis","Mis ik"]],ui.filter)}
-    ${sw("ghost","Grijs plaatje voor wat je mist","Uit: een leeg hoesje met nummer en naam.")}${sw("backs","Lege vakjes als kaartrug")}${sw("priceOn","Prijs onder de kaart")}${sw("numOn","Nummer onder de kaart")}
+    ${sw("sleeve","Leeg hoesje voor wat je mist","Uit: het grijze kaartplaatje.")}${sw("backs","Lege vakjes als kaartrug")}${sw("priceOn","Prijs onder de kaart")}${sw("numOn","Nummer onder de kaart")}
     ${sw("quick","Snel aantikken","Eén tik voegt een kaart toe die je nog niet hebt. Weghalen kan alleen in het kaartvenster.")}
     <button class="btn" data-close>Klaar</button>`;
 }
