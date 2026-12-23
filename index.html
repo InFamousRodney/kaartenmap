@@ -105,6 +105,13 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:999p
 
 /* Mappen: elke set is een verzamelmap met rug, stiksel en etiket; binnenin insteekbladen van 3 bij 3 */
 .shelf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+.fold{border-top:1px solid var(--line);margin-top:22px}
+.fold summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary h2{margin:0}
+.fold summary::after{content:"";width:9px;height:9px;margin-right:4px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-135deg)}
+.fold[open] summary::after{transform:rotate(45deg)}
+.fold .shelf{margin-top:4px}
 .binder{position:relative;display:flex;flex-direction:column;gap:6px;aspect-ratio:4/5;min-width:0;text-align:left;border:0;color:#fff;
   padding:13px 13px 13px 28px;border-radius:5px 13px 13px 5px;overflow:hidden;
   background:linear-gradient(135deg,hsl(var(--h) 46% 37%),hsl(var(--h) 54% 23%));
@@ -343,6 +350,13 @@ function setRow(s){
     <span class="meta"><span>${esc(s.series)} · ${s.date.slice(0,4)}</span><span class="num">${st.have} / ${st.total}</span></span>
   </button>`;
 }
+/* Inklapbare sectie op het beginscherm; elke map staat in precies één sectie */
+function fold(key,title,list){
+  if(!list.length)return "";
+  return `<details class="fold" data-fold="${key}"${(ui.fold||{})[key]===false?"":" open"}>
+    <summary><h2>${title} · <span class="num">${list.length}</span></h2></summary>
+    <div class="shelf">${list.map(binder).join("")}</div></details>`;
+}
 function viewSets(){
   let uniq=0,copies=0,value=0;const started=[];
   for(const s of SETS){const st=setStats(s);uniq+=st.have;copies+=st.copies;value+=st.value;if(st.have)started.push(s)}
@@ -357,9 +371,9 @@ function viewSets(){
   <input class="search" id="q" type="search" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
-  ${started.length?`<h2>Mee bezig</h2><div class="shelf">${started.sort((a,b)=>b.date.localeCompare(a.date)).map(binder).join("")}</div>`
+  ${started.length?fold("bezig","Mee bezig",newest.filter(s=>started.includes(s)))
     :`<h2>Zo begin je</h2><div class="empty">Kies hieronder een map en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
-  <h2>Alle mappen</h2><div class="shelf">${newest.map(binder).join("")}</div>
+  ${fold("rest",started.length?"Nog niet begonnen":"Alle mappen",newest.filter(s=>!started.includes(s)))}
   <h2>Back-up en kaartenlijst</h2>
   <p class="muted small">Je verzameling staat alleen op dit toestel. Maak af en toe een back-up, dan kun je hem terugzetten op een nieuwe telefoon. Met een kaartenlijst vul je je verzameling aan zonder iets te vervangen; "Kaartenlijst ophalen" haalt de nieuwste lijst van de site.</p>
   <div class="backup"><button class="btn ghost" data-backup="export">Back-up maken</button><button class="btn ghost" data-backup="import">Back-up terugzetten</button><button class="btn ghost" data-backup="import">Kaartenlijst uit bestand</button><button class="btn" data-backup="fetch">Kaartenlijst ophalen</button></div>
@@ -566,6 +580,10 @@ document.addEventListener("input",e=>{
   if(e.target.id==="q"){query=e.target.value;$("results").innerHTML=searchResults();$("browse").hidden=query.trim().length>1}
   else if(e.target.id==="sq"){setQuery=e.target.value;$("gridwrap").innerHTML=gridHtml(current.set)}
 });
+document.addEventListener("toggle",e=>{
+  const k=e.target.dataset&&e.target.dataset.fold;
+  if(k){ui.fold={...(ui.fold||{}),[k]:e.target.open};lsSet(LS_UI,ui)}
+},true);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden)closeSheet()});
 addEventListener("hashchange",route);
 
