@@ -183,6 +183,10 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .ib:disabled{opacity:.35}
 .ib[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tools{margin-left:auto;display:flex;gap:6px}
+.tb{height:40px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;gap:5px;padding:0 10px;font-weight:700;font-size:13px;white-space:nowrap}
+.tb .ic{width:17px;height:17px}
+@media (max-width:349px){.tb span{display:none}}
+.card.hit .pic{outline:3px solid var(--accent);outline-offset:1px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tiles.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tl{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 11px;min-width:0}
@@ -275,6 +279,7 @@ let db=null; const cloudOk={}, timers={}, chains={};
 let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",dim:true,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
 let pageIdx=0, showSearch=false;
+let jump=null;           // {sid,num}: kaart waar de map op moet openen
 const pinned=new Set();  // kaarten die je net hebt gewijzigd: blijven staan bij een filter, zodat er niets onder je vinger verschuift
 
 const $=id=>document.getElementById(id);
@@ -313,6 +318,7 @@ const IC={back:'<path d="M15 6l-6 6 6 6"/>',next:'<path d="M9 6l6 6-6 6"/>',sear
   dots:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
   grid:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const cardOf=(sid,num)=>{const s=SET_BY_ID[sid];return s&&s.cards.find(x=>x[0]===num)};
@@ -481,7 +487,7 @@ function viewSets(){
   list.sort((a,b)=>sorters[srt](a,b)||b.date.localeCompare(a.date));
   const raster=ui.listView==="raster";
   return `<div class="top"><h1>Kaartenmap</h1><span class="tools">
-      <button class="ib" data-backup="fetch" aria-label="Kaartenlijst ophalen">${ic("refresh")}</button>
+      <button class="tb" data-backup="fetch" aria-label="Kaartenlijst ophalen">${ic("down")}<span>Kaartenlijst</span></button>
       <button class="ib" data-open="menu" aria-label="Menu: wijzigingen en back-up">${ic("dots")}</button></span></div>
   <div class="tiles"><div class="tl"><span>Waarde</span><b class="num">${money(value)}</b></div>
     <div class="tl"><span>Kaarten</span><b class="num">${uniq}</b></div>
@@ -564,7 +570,7 @@ function viewSet(s){
     <button class="ib" data-open="panel" aria-label="Indeling, sorteren en filters">${ic("sliders")}</button></div>
   <div class="bar" id="setbar"><span style="width:${pct}%"></span></div>
   ${showSearch||setQuery?`<input class="search" id="sq" type="search" placeholder="Zoek op naam of nummer" aria-label="Zoek in deze map, met treffers uit andere mappen" value="${esc(setQuery)}" autocomplete="off" style="margin:0 0 10px">`:""}
-  ${fl?`<p class="muted small fnote"><span>Je ziet ${fl}.${pinned.size?" Wat je net hebt gewijzigd, blijft staan tot je de map verlaat.":""}</span><button data-reset>Alles tonen</button></p>`:""}
+  ${fl?`<p class="muted small fnote"><span>Je ziet ${fl}.${pinned.size?" Wat je net hebt geopend of gewijzigd, blijft staan tot je de map verlaat.":""}</span><button data-reset>Alles tonen</button></p>`:""}
   <div id="gridwrap">${gridHtml(s)}</div>`;
 }
 function cardRow(s,c,extra){
@@ -620,7 +626,14 @@ function route(){
   if(h.startsWith("set-")&&SET_BY_ID[h.slice(4)]){if(!current.set||current.set.id!==h.slice(4)){setQuery="";pageIdx=(ui.pages||{})[h.slice(4)]|0;showSearch=false}current={view:"set",set:SET_BY_ID[h.slice(4)]}}
   else if(h==="ontbreekt"||h==="waarde")current={view:h,set:null};
   else current={view:"sets",set:null};
+  const j=jump;jump=null;
+  if(j&&current.set&&current.set.id===j.sid){      // open de map op de pagina van die kaart, ook als een filter hem zou verbergen
+    pinned.add(j.num);
+    const i=visibleCards(current.set).findIndex(c=>c[0]===j.num);
+    if(i>=0)pageIdx=Math.floor(i/gridDims().n);
+  }
   render(true);
+  if(j){const el=[...document.querySelectorAll("#gridwrap .card")].find(x=>x.dataset.num===j.num);if(el)el.classList.add("hit")}
 }
 function render(top){
   const a=$("app"), y=window.scrollY;
@@ -653,6 +666,7 @@ function cardSheetHtml(){
       <div class="muted small">${shownPrice(s,c)==null?"Geen Cardmarket-prijs bekend":"Cardmarket-trendprijs per stuk"}${n+r>1&&tot?" · samen "+money(tot):""}</div></div></div>
     ${stepper(hasRev(c)?"Gewone versie":"Aantal in bezit",n,"n",hasRev(c)?money(c[4]):"")}
     ${hasRev(c)?stepper("Reverse holo",r,"r",c[5]?money(c[5]):"geen aparte prijs bekend"):""}
+    ${current.set===s?"":`<button class="btn ghost" data-jump>Bekijk in map ${esc(s.name)}</button>`}
     <a class="btn ghost" href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}" target="_blank" rel="noopener">Zoek op Cardmarket</a>
     <button class="btn" data-close>Klaar</button>`;
 }
@@ -709,6 +723,7 @@ document.addEventListener("click",e=>{
   if(t.closest("#sheet")){
     if(d.step){const {s,c}=sheetRef,isR=d.which==="r";change(s,c,(isR?rcount:count)(s.id,c[0])+ +d.step,isR);drawSheet()}
     else if("close" in d)closeSheet();
+    else if("jump" in d){const {s,c}=sheetRef;jump={sid:s.id,num:c[0]};go("set-"+s.id)}
     else if(d.undo){const en=log[+d.undo];if(en)undo(en)}
     else if(d.grid||d.sortv||d.filter){
       if(d.grid)ui.grid=d.grid;if(d.sortv)ui.sort=d.sortv;if(d.filter){ui.filter=d.filter;pinned.clear()}
