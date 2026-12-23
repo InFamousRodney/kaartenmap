@@ -253,11 +253,12 @@ function applyFresh(){
     if(c){if(fresh[k][0]!=null)c[4]=fresh[k][0];if(c[5]!==0&&fresh[k][1]!=null)c[5]=fresh[k][1]}}
 }
 async function refreshPrice(s,c){
-  if(!s.tid||!c[6])return;
+  const lid=c[6]||c[7];   // c[7]: kaartnummer bij tcgdex als er geen plaatje is (promo's)
+  if(!s.tid||!lid)return;
   const today=new Date().toISOString().slice(0,10), k=s.id+"|"+c[0];
   if(fresh[k]&&fresh[k][2]===today)return;
   try{
-    const d=await (await fetch("https://api.tcgdex.net/v2/en/cards/"+s.tid+"-"+c[6])).json();
+    const d=await (await fetch("https://api.tcgdex.net/v2/en/cards/"+s.tid+"-"+lid)).json();
     const cm=(d.pricing&&d.pricing.cardmarket)||{}, pick=ks=>{for(const x of ks)if(cm[x])return Math.round(cm[x]*100)/100;return null};
     fresh[k]=[pick(["trend","avg7","avg"]),pick(["trend-holo","avg7-holo","avg-holo"]),today];
     lsSet(LS_PRICES,fresh);applyFresh();
@@ -318,7 +319,7 @@ function tile(s,c,tag="button",big){
 function binder(s){
   const st=setStats(s), pct=st.total?Math.round(st.have/st.total*100):0;
   return `<button class="binder" style="--h:${s.hue}" data-set="${s.id}" aria-label="Map ${esc(s.name)}, ${st.have} van ${st.total} kaarten">
-    ${s.ib?`<span class="plate"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/logo.webp" onerror="this.parentNode.classList.add('nologo')"></span>`:""}
+    ${s.ib&&!s.promo?`<span class="plate"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/logo.webp" onerror="this.parentNode.classList.add('nologo')"></span>`:""}
     <span class="bname">${esc(s.name)}</span>
     <span class="bmeta">${esc(s.series)} · ${s.date.slice(0,4)}</span>
     <span class="bfoot"><span class="bcount num"><span>${st.have} / ${st.total}</span>${st.have===st.total?'<span class="done">Compleet</span>':st.have?`<span>${money(st.value)}</span>`:""}</span>
@@ -337,7 +338,7 @@ function setRow(s){
 function viewSets(){
   let uniq=0,copies=0,value=0;const started=[];
   for(const s of SETS){const st=setStats(s);uniq+=st.have;copies+=st.copies;value+=st.value;if(st.have)started.push(s)}
-  const newest=[...SETS].sort((a,b)=>b.date.localeCompare(a.date));
+  const newest=[...SETS].sort((a,b)=>(a.promo|0)-(b.promo|0)||b.date.localeCompare(a.date));
   return `<div class="top"><h1>Kaartenmap</h1>${statusHtml()}</div>
   <section class="summary">
     <div><div class="lbl">Waarde van je verzameling</div><div class="big num">${money(value)}</div></div>
@@ -345,7 +346,7 @@ function viewSets(){
       <div><b class="num">${copies-uniq}</b><span class="lbl">Dubbele</span></div>
       <div><b class="num">${started.length}</b><span class="lbl">Sets gestart</span></div></div>
   </section>
-  <input class="search" id="q" type="search" placeholder="Zoek in alle mappen: naam of 045/198" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
+  <input class="search" id="q" type="search" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
   ${started.length?`<h2>Mee bezig</h2><div class="shelf">${started.sort((a,b)=>b.date.localeCompare(a.date)).map(binder).join("")}</div>`
@@ -363,6 +364,8 @@ function matcher(raw){
   const q=raw.trim().toLowerCase(), nz=x=>String(x).toLowerCase().replace(/^0+(?=.)/,"");
   const m=q.match(/^([a-z]*\d+[a-z]*)\s*\/\s*([a-z]*\d+)$/);
   if(m){const n=nz(m[1]),tot=nz(m[2]);return (s,c)=>nz(c[0])===n&&nz(s.printed)===tot}
+  const pm=q.match(/^([a-z]+)\s*(\d+)$/);            // promonummer: "svp 205"
+  if(pm&&SET_BY_ID[pm[1]]&&SET_BY_ID[pm[1]].promo){const n=nz(pm[2]);return (s,c)=>s.id===pm[1]&&nz(c[0])===n}
   const ws=q.split(/\s+/), n=nz(q);
   return (s,c)=>{const nm=c[1].toLowerCase();return nz(c[0])===n||ws.every(w=>nm.includes(w))};
 }
@@ -418,7 +421,7 @@ function gridHtml(s){
 }
 function viewSet(s){
   return `<div class="top"><button class="back" data-go="sets">‹ Mappen</button>${statusHtml()}</div>
-  <div class="openhead" style="--h:${s.hue}"><h1>${esc(s.name)}</h1><p>${esc(s.series)} · ${s.date.slice(0,4)} · ${s.printed} genummerd, ${s.cards.length} in totaal</p></div>
+  <div class="openhead" style="--h:${s.hue}"><h1>${esc(s.name)}</h1><p>${s.promo?`${esc(s.series)} · ${s.cards.length} promokaarten · zoek op nummer, bijv. ${esc(s.id.toUpperCase())} 205`:`${esc(s.series)} · ${s.date.slice(0,4)} · ${s.printed} genummerd, ${s.cards.length} in totaal`}</p></div>
   <div id="sethead">${setHead(s)}</div>
   <div class="controls">
     ${seg("filter",[["alles","Alles"],["heb","Heb ik"],["mis","Mis ik"]],ui.filter)}
@@ -562,7 +565,8 @@ addEventListener("hashchange",route);
   try{
     const data=await (await fetch("cards.json")).json();
     META=data[0];SETS=data.slice(1);SETS.forEach(s=>SET_BY_ID[s.id]=s);
-    [...SETS].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).forEach((s,i)=>s.hue=Math.round(i*137.5)%360);
+    SETS.filter(s=>!s.promo).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id)).forEach((s,i)=>s.hue=Math.round(i*137.5)%360);
+    SETS.filter(s=>s.promo).forEach((s,i)=>s.hue=[42,18][i%2]);
   }catch{
     $("app").innerHTML='<div class="empty">De kaartlijsten konden niet worden geladen. Controleer je verbinding en open de pagina opnieuw.</div>';return;
   }
