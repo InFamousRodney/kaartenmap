@@ -258,6 +258,52 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .toast{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .toast.top{bottom:auto;top:calc(env(safe-area-inset-top) + 12px)}
 .toast button{border:0;background:none;color:inherit;font-weight:800;text-decoration:underline;padding:4px;flex:none}
+
+/* Vormgeving v16: kaarten voorop, labels onder de kaart, lege hoesjes, waarde als blikvanger, logo en seriekleur per map */
+#gridwrap .page{background:none;border:0;box-shadow:none;padding:0;border-radius:0;
+  max-width:max(200px,calc((var(--vh) - 250px - (var(--r) - 1) * 8px - var(--r) * 20px) / var(--r) * 0.727 * var(--c) + (var(--c) - 1) * 6px))}
+#gridwrap .page::before{display:none}
+.page .grid{gap:8px 6px}
+.cap2{display:flex;justify-content:space-between;gap:4px;font-size:11px;line-height:1.35;color:var(--muted);padding:0 2px;min-height:15px}
+.card.have .cap2 span:last-child{color:var(--ink);font-weight:600}
+.slot{padding-bottom:19px}
+.pic.sleeve{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;border:1.5px dashed var(--line);background:none;padding:4px;color:var(--muted);font-size:11px;line-height:1.15}
+.pic.sleeve b{font:800 22px/1 var(--display)}
+.pic.sleeve span{overflow-wrap:anywhere;max-height:2.35em;overflow:hidden}
+.c4 .pic.sleeve b{font-size:17px}
+.card.ghost .pic.img{filter:grayscale(1) contrast(1.15);opacity:.62}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .card.ghost .pic.img{filter:grayscale(1);opacity:.4}}
+:root[data-theme="dark"] .card.ghost .pic.img{filter:grayscale(1);opacity:.4}
+.brand{font:800 17px/1 var(--display);color:var(--muted)}
+.hero{margin:2px 0 14px}
+.hero .big{font:800 42px/1 var(--display);letter-spacing:-.01em}
+.hero .sub{margin-top:6px;font-size:13px;color:var(--muted)}
+.mrow{grid-template-columns:54px minmax(0,1fr) auto}
+.lg{width:54px;height:34px;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;padding:3px;overflow:hidden;flex:none}
+.lg img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.lg i{display:none;font-style:normal;font-weight:700;font-size:12px;letter-spacing:.02em;color:var(--muted)}
+.lg.nolg{background:var(--line)}
+.lg.nolg img{display:none}
+.lg.nolg i{display:block}
+.settop .lg{width:44px;height:28px}
+.mm .nm{font-weight:600}
+.mm .bar span,#setbar span,.setrow .bar span{background:var(--sc,var(--have))}
+.rt b{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:12px 0 0;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--sc)}
+.list{gap:0}
+.crow,.setrow{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 2px}
+.crow .nm,.setrow .name{font-weight:600}
+.crow .pr,.setrow .val{font-weight:600}
+.summary{background:none;color:var(--ink);padding:0;border-radius:0;gap:6px}
+.summary .big{font-size:42px}
+.summary .lbl{opacity:1;color:var(--muted);text-transform:none;letter-spacing:0;font-size:13px}
+.stat{border-radius:12px}
+h1{font-size:26px}
+nav{padding:4px 16px calc(env(safe-area-inset-bottom) + 4px)}
+nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;padding:6px 4px 4px}
+nav a[aria-current="page"]{background:none;color:var(--ink)}
+nav a .ic{width:22px;height:22px}
 @media (prefers-reduced-motion:no-preference){.bar span{transition:width .25s}}
 </style>
 </head>
@@ -288,7 +334,7 @@ let rev={};              // {setId:{kaartnummer:aantal}} reverse holo
 let query="", setQuery="";
 let mode="loading";      // loading | cloud | local
 let db=null; const cloudOk={}, timers={}, chains={};
-let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",dim:true,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
+let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",ghost:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
 let pageIdx=0, showSearch=false;
 let jump=null;           // {sid,num}: kaart waar de map op moet openen
@@ -334,6 +380,9 @@ const IC={back:'<path d="M15 6l-6 6 6 6"/>',next:'<path d="M9 6l6 6-6 6"/>',sear
   list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
   grid:'<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
   down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  books:'<rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="M16 6.5l3-.8 2.6 13.5-3 .8z"/>',
+  miss:'<rect x="5" y="4" width="14" height="16" rx="2" stroke-dasharray="3 3"/><path d="M12 9v6M9 12h6"/>',
+  coin:'<circle cx="12" cy="12" r="8"/><path d="M14.6 9.6a3 3 0 1 0 0 4.8M8.5 11.2h4M8.5 12.8h4"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>'};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 const cardOf=(sid,num)=>{const s=SET_BY_ID[sid];return s&&s.cards.find(x=>x[0]===num)};
@@ -460,13 +509,23 @@ function picHtml(s,c,big){
   return `<span class="pic img"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/${esc(c[6])}/${big?"high":"low"}.webp"></span>`;
 }
 const shownPrice=(s,c)=>{const n=count(s.id,c[0]),r=rcount(s.id,c[0]);return r&&!n&&revPrice(c)!=null?revPrice(c):c[4]};   // heb je alleen de reverse, dan de reverseprijs
+/* Prijs onder de kaart; in een smal raster zonder euroteken en vanaf 100 afgerond */
+const capPrice=(s,c)=>{const v=shownPrice(s,c);if(v==null)return "–";if(gridDims().cols<=3)return money(v);return v>=100?String(Math.round(v)):money(v).replace(/^€\s*/,"")};
+/* Kleur per serie, zodat een kleur iets betekent; groen blijft voor "in bezit" */
+const SERIES=[["Mega Evolution","#d19a2a"],["Scarlet & Violet","#8f7bea"],["Ouder","#8a8f9c"]];
+const serOf=s=>s.date<"2023"?2:s.series==="Mega Evolution"?0:1;
+const serCol=s=>SERIES[serOf(s)][1];
+const initials=n=>n.replace(/[^A-Za-z0-9 ]/g,"").split(/\s+/).filter(Boolean).map(w=>w[0]).join("").slice(0,3).toUpperCase();
+function logoHtml(s){
+  return s.lg?`<span class="lg"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/logo.webp" onerror="this.parentNode.classList.add('nolg')"><i>${esc(initials(s.name))}</i></span>`
+    :`<span class="lg nolg"><i>${esc(initials(s.name))}</i></span>`;
+}
 function tile(s,c,tag="button",big){
-  const n=count(s.id,c[0]), r=rcount(s.id,c[0]), t=n+r;
-  return `<${tag} class="card${t?" have":""}${r?" rev":""}" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-num="${esc(c[0])}"
+  const n=count(s.id,c[0]), r=rcount(s.id,c[0]), t=n+r, sleeve=!t&&!big&&!ui.ghost;
+  return `<${tag} class="card${t?" have":""}${r?" rev":""}${!t&&!big&&ui.ghost?" ghost":""}" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-num="${esc(c[0])}"
     aria-label="${esc(c[1])}, nummer ${esc(c[0])}, ${t?t+" in bezit":"ontbreekt"}, ${money(shownPrice(s,c))}">
-    ${picHtml(s,c,big)}
-    ${ui.priceOn!==false?`<span class="pchip num">${shownPrice(s,c)==null?"–":`<span class="eu">€ </span>${!big&&gridDims().cols>3&&shownPrice(s,c)>=100?Math.round(shownPrice(s,c)):money(shownPrice(s,c)).replace(/^€\s*/,"")}`}</span>`:""}
-    ${ui.numOn!==false?`<span class="nchip num">${esc(c[0])}</span>`:""}
+    ${sleeve?`<span class="pic sleeve"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></span>`:picHtml(s,c,big)}
+    ${big?"":`<span class="cap2 num"><span>${ui.numOn!==false&&!sleeve?esc(c[0]):""}</span><span>${ui.priceOn!==false?capPrice(s,c):""}</span></span>`}
     <span class="chk num">${t>1?"×"+t:"✓"}</span><span class="rv">R</span></${tag}>`;
 }
 function binder(s){
@@ -490,9 +549,9 @@ function setRow(s){
 }
 function mrow(s){
   const st=setStats(s), pct=st.total?Math.round(st.have/st.total*100):0;
-  return `<button class="mrow" style="--h:${s.hue}" data-set="${s.id}" aria-label="Map ${esc(s.name)}, ${st.have} van ${st.total} kaarten">
-    <span class="cov"></span>
-    <span class="mm"><span class="nm">${esc(s.name)}</span><span class="muted small">${s.series===s.name?"":esc(s.series)+" · "}${s.date.slice(0,4)}</span><span class="bar"><span style="width:${pct}%"></span></span></span>
+  return `<button class="mrow" style="--sc:${serCol(s)}" data-set="${s.id}" aria-label="Map ${esc(s.name)}, ${st.have} van ${st.total} kaarten">
+    ${logoHtml(s)}
+    <span class="mm"><span class="nm">${esc(s.name)}</span><span class="bar"><span style="width:${pct}%"></span></span></span>
     <span class="rt num"><b>${st.have} / ${st.total}</b>${st.have?`<span class="muted small">${money(st.value)}</span>`:""}</span></button>`;
 }
 const SET_SORTS=[["compleet","Meest compleet"],["waarde","Hoogste waarde"],["nieuw","Nieuwste map"],["bewerkt","Laatst bewerkt"],["naam","Op naam"]];
@@ -507,21 +566,20 @@ function viewSets(){
     bewerkt:(a,b)=>(T[b.id]||0)-(T[a.id]||0),naam:(a,b)=>a.name.localeCompare(b.name)};
   const srt=sorters[ui.setSort]?ui.setSort:"compleet";
   list.sort((a,b)=>sorters[srt](a,b)||b.date.localeCompare(a.date));
-  const raster=ui.listView==="raster";
-  return `<div class="top"><h1>Kaartenmap</h1><span class="tools">
+  const used=[...new Set(list.map(serOf))].sort();
+  return `<div class="top"><span class="brand">Kaartenmap</span><span class="tools">
       <button class="tb" data-backup="fetch" aria-label="Kaartenlijst ophalen">${ic("down")}<span>Kaartenlijst</span></button>
       <button class="ib" data-open="menu" aria-label="Menu: wijzigingen en back-up">${ic("dots")}</button></span></div>
-  <div class="tiles"><div class="tl"><span>Waarde</span><b class="num">${money(value)}</b><i>${nop?nop+" zonder prijs":"in goede staat"}</i></div>
-    <div class="tl"><span>Kaarten</span><b class="num">${copies}</b><i class="num">${uniq} uniek</i></div>
-    <div class="tl"><span>Dubbel</span><b class="num">${dup}</b><i>zelfde versie</i></div></div>
-  <input class="search" id="q" type="search" maxlength="60" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off">
+  <div class="hero"><div class="big num">${money(value)}</div>
+    <div class="sub num">${copies} ${copies===1?"kaart":"kaarten"} · ${uniq} uniek · ${dup} dubbel${nop?` · ${nop} zonder prijs`:""}</div></div>
+  <input class="search" id="q" type="search" maxlength="60" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off" style="margin-top:0">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
   ${started.length?"":`<h2>Zo begin je</h2><div class="empty">Kies hieronder een map en tik de kaarten aan die je hebt. Je voortgang en de waarde verschijnen dan hier.</div>`}
   <div class="htabs">${seg("htab",[["bezig",`Mee bezig ${started.length}`],["alle",`Alle ${SETS.length}`],["promo",`Promo's ${promos.length}`]],tab)}</div>
-  <div class="sortline"><select id="setSort" aria-label="Mappen sorteren">${SET_SORTS.map(([v,l])=>`<option value="${v}"${v===srt?" selected":""}>${l}</option>`).join("")}</select>
-    <span class="vt"><button class="ib" data-lv="lijst" aria-pressed="${!raster}" aria-label="Mappen als lijst">${ic("list")}</button><button class="ib" data-lv="raster" aria-pressed="${raster}" aria-label="Mappen als kaften">${ic("grid")}</button></span></div>
-  ${raster?`<div class="shelf">${list.map(binder).join("")}</div>`:`<div class="mlist">${list.map(mrow).join("")}</div>`}
+  <div class="sortline"><select id="setSort" aria-label="Mappen sorteren">${SET_SORTS.map(([v,l])=>`<option value="${v}"${v===srt?" selected":""}>${l}</option>`).join("")}</select></div>
+  <div class="mlist">${list.map(mrow).join("")}</div>
+  <p class="legend">${used.map(i=>`<span><i style="--sc:${SERIES[i][1]}"></i>${SERIES[i][0]}</span>`).join("")}</p>
   </div>`;
 }
 /* Zoeken: op (delen van) de naam, op kaartnummer, of op nummer/totaal zoals het linksonder op de kaart staat (045/198) */
@@ -575,7 +633,7 @@ function gridHtml(s){
   if(!setQuery.trim()&&((ui.pages||{})[s.id]|0)!==pageIdx){ui.pages={...(ui.pages||{}),[s.id]:pageIdx};lsSet(LS_UI,ui)}   // per map onthouden waar je was
   if(!cs.length)return `<div class="empty">${setQuery.trim()?"Niet gevonden in deze map.":ui.filter==="heb"?"Je hebt nog geen kaarten uit deze map.":"Deze map is compleet. Er ontbreekt niets meer."}</div>`+elsewhere(s);
   const pg=cs.slice(pageIdx*n,pageIdx*n+n), rng=i=>{const p=cs.slice(i*n,i*n+n);return ui.sort==="nummer"?` · nr. ${p[0][0]}–${p[p.length-1][0]}`:""};
-  return `<section class="page${ui.dim!==false?" dim":""}${ui.backs?" backs":""}${cols>3?" c4":""}" style="--c:${cols};--r:${rows}" aria-label="Pagina ${pageIdx+1} van ${pages}">
+  return `<section class="page${ui.backs?" backs":""}${cols>3?" c4":""}" style="--c:${cols};--r:${rows}" aria-label="Pagina ${pageIdx+1} van ${pages}">
       <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${pg.map(c=>tile(s,c)).join("")}${'<span class="slot" aria-hidden="true"></span>'.repeat(n-pg.length)}</div></section>
     <div class="pager"><button class="ib" data-pg="-1" aria-label="Vorige pagina"${pageIdx?"":" disabled"}>${ic("back")}</button>
       <select id="pgsel" aria-label="Ga naar pagina">${Array.from({length:pages},(_,i)=>`<option value="${i}"${i===pageIdx?" selected":""}>Pagina ${i+1} / ${pages}${esc(rng(i))}</option>`).join("")}</select>
@@ -586,11 +644,11 @@ function viewSet(s){
   const st=setStats(s), pct=Math.round(st.have/st.total*100);
   const fl=[ui.filter==="heb"?"alleen wat je hebt":ui.filter==="mis"?"alleen wat je mist":"",ui.sort==="waarde"?"op waarde":""].filter(Boolean).join(", ");
   return `<div class="top settop"><button class="ib" data-go="sets" aria-label="Terug naar mappen">${ic("back")}</button>
-    <span class="cov" style="--h:${s.hue}"></span>
+    ${logoHtml(s)}
     <div class="stitle"><b>${esc(s.name)}</b><span class="muted small num" id="setline">${setLine(s)}</span></div>
     <button class="ib" data-tog="search" aria-pressed="${showSearch||!!setQuery}" aria-label="Zoeken in deze map">${ic("search")}</button>
     <button class="ib" data-open="panel" aria-label="Indeling, sorteren en filters">${ic("sliders")}</button></div>
-  <div class="bar" id="setbar"><span style="width:${pct}%"></span></div>
+  <div class="bar" id="setbar" style="--sc:${serCol(s)}"><span style="width:${pct}%"></span></div>
   ${showSearch||setQuery?`<input class="search" id="sq" type="search" maxlength="60" placeholder="Zoek op naam of nummer" aria-label="Zoek in deze map, met treffers uit andere mappen" value="${esc(setQuery)}" autocomplete="off" style="margin:0 0 10px">`:""}
   ${fl?`<p class="muted small fnote"><span>Je ziet ${fl}.${pinned.size?" Wat je net hebt geopend of gewijzigd, blijft staan tot je de map verlaat.":""}</span><button data-reset>Alles tonen</button></p>`:""}
   <div id="gridwrap">${gridHtml(s)}</div>`;
@@ -636,9 +694,9 @@ function viewValue(){
   const max=perSet[0][1].value||1;
   return `<div class="top"><h1>Waarde</h1></div>
   <section class="summary"><div><div class="lbl">Totale waarde, alle exemplaren</div><div class="big num">${money(total)}</div></div></section>
-  <h2>Per map</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" data-set="${s.id}">
+  <h2>Per map</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" style="--sc:${serCol(s)}" data-set="${s.id}">
     <span class="name">${esc(s.name)}</span><span class="val num">${money(st.value)}</span>
-    <span class="bar"><span style="width:${Math.max(2,st.value/max*100)}%;background:var(--accent)"></span></span></button>`).join("")}</div>
+    <span class="bar"><span style="width:${Math.max(2,st.value/max*100)}%"></span></span></button>`).join("")}</div>
   <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,50).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>
   ${priceNote()}`;
 }
@@ -706,7 +764,7 @@ function panelHtml(){
     ${seg("sortv",[["nummer","Op nummer"],["waarde","Op waarde"]],ui.sort)}
     <h2>Tonen</h2>
     ${seg("filter",[["alles","Alles"],["heb","Heb ik"],["mis","Mis ik"]],ui.filter)}
-    ${sw("dim","Ontbrekende kaarten dimmen")}${sw("backs","Lege vakjes als kaartrug")}${sw("priceOn","Prijs op de kaart")}${sw("numOn","Nummer op de kaart")}
+    ${sw("ghost","Grijs plaatje voor wat je mist","Uit: een leeg hoesje met nummer en naam.")}${sw("backs","Lege vakjes als kaartrug")}${sw("priceOn","Prijs onder de kaart")}${sw("numOn","Nummer onder de kaart")}
     ${sw("quick","Snel aantikken","Eén tik voegt een kaart toe die je nog niet hebt. Weghalen kan alleen in het kaartvenster.")}
     <button class="btn" data-close>Klaar</button>`;
 }
@@ -809,6 +867,7 @@ addEventListener("hashchange",route);
   owned=lsGet(LS_OWNED,{})||{};rev=lsGet(LS_REV,{})||{};
   fresh=lsGet(LS_PRICES,{})||{};applyFresh();
   log=lsGet(LS_LOG,[])||[];if(!Array.isArray(log))log=[];
+  document.querySelectorAll("nav a").forEach(a=>a.insertAdjacentHTML("afterbegin",ic({sets:"books",ontbreekt:"miss",waarde:"coin"}[a.dataset.tab])));
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
   route();
   await initStore();
