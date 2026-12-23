@@ -304,6 +304,13 @@ nav{padding:4px 16px calc(env(safe-area-inset-bottom) + 4px)}
 nav a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;padding:6px 4px 4px}
 nav a[aria-current="page"]{background:none;color:var(--ink)}
 nav a .ic{width:22px;height:22px}
+
+/* Reparaties v19: dubbele pagina op een breed scherm, focus in vensters */
+.spread{display:flex;gap:28px;justify-content:center;align-items:flex-start}
+.spread .page{flex:1 1 0;min-width:0;margin:0 0 10px}
+@media (min-width:900px){#app.setview{max-width:1040px}}
+@media (min-width:1000px){.toast,.toast.top{left:auto;right:16px;top:auto;bottom:6px;margin:0;max-width:min(300px,calc((100vw - 560px) / 2));flex-direction:column;align-items:flex-start}}
+.sheet:focus{outline:none}
 @media (prefers-reduced-motion:no-preference){.bar span{transition:width .25s}}
 </style>
 </head>
@@ -314,7 +321,7 @@ nav a .ic{width:22px;height:22px}
   <a href="#ontbreekt" data-tab="ontbreekt">Ontbreekt</a>
   <a href="#waarde" data-tab="waarde">Waarde</a>
 </nav>
-<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Kaart"></div></div>
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-label="Kaart"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="backupfile" accept="application/json,.json" hidden>
 
@@ -334,7 +341,7 @@ let rev={};              // {setId:{kaartnummer:aantal}} reverse holo
 let query="", setQuery="";
 let mode="loading";      // loading | cloud | local
 let db=null; const cloudOk={}, timers={}, chains={};
-let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{}};
+let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{},removed:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
 let pageIdx=0, showSearch=false;
 let jump=null;           // {sid,num}: kaart waar de map op moet openen
@@ -392,6 +399,7 @@ function change(s,c,n,isRev){
   const from=(isRev?rcount:count)(s.id,c[0]);n=Math.max(0,n);
   if(from===n||!setCount(s.id,c[0],n,isRev))return false;
   if(current.set===s)pinned.add(c[0]);
+  markRemoved(s.id,c[0],isRev,n);
   const now=Date.now(), last=log[0];let e;
   if(last&&last.sid===s.id&&last.num===c[0]&&last.r===(isRev?1:0)&&now-last.t<120000){   // door tikken op dezelfde kaart: één regel
     e=last;e.to=n;e.t=now;
@@ -414,6 +422,7 @@ function undo(e){
   const cur=(e.r?rcount:count)(e.sid,e.num), n=Math.max(0,cur-(e.to-e.from));
   if(!setCount(e.sid,e.num,n,!!e.r))return;
   if(current.set&&current.set.id===e.sid)pinned.add(e.num);
+  markRemoved(e.sid,e.num,!!e.r,n);lsSet(LS_UI,ui);
   log=log.filter(x=>x!==e);lsSet(LS_LOG,log);
   render(false);if(sheetRef)drawSheet();
   toast("Teruggezet. "+changeText({...e,from:cur,to:n}));
@@ -487,10 +496,12 @@ async function importBackup(file){
   try{
     const d=JSON.parse(await file.text());
     if(d.app==="kaartenmap"&&d.type==="toevoegen"){mergeCards(d);return}
-    if(d.app!=="kaartenmap"||typeof d.owned!=="object")throw 0;
+    const plain=v=>v&&typeof v==="object"&&!Array.isArray(v);
+    if(d.app!=="kaartenmap"||!plain(d.owned)||(d.rev!=null&&!plain(d.rev)))throw 0;
     if(!confirm("Je huidige verzameling op dit toestel wordt vervangen door de back-up van "+String(d.date||"").slice(0,10)+". Doorgaan?"))return;
     const o=owned,r=rev;owned=d.owned||{};rev=d.rev||{};
     if(!lsSet(LS_OWNED,owned)||!lsSet(LS_REV,rev)){owned=o;rev=r;lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);toast(SAVE_FAIL);return}
+    log=[];lsSet(LS_LOG,log);ui.removed={};ui.pages={};lsSet(LS_UI,ui);   // het logboek hoorde bij de vorige verzameling
     render(true);toast("Back-up teruggezet.");
   }catch{toast("Dit bestand is geen geldige Kaartenmap-back-up of kaartenlijst.")}
 }
@@ -505,16 +516,21 @@ async function fetchList(){
 /* Kaartenlijst toevoegen: {app:"kaartenmap",type:"toevoegen",cards:[{set,num,n,r}]}. Vult aan en verlaagt nooit een aantal. */
 function mergeCards(d){
   if(!Array.isArray(d.cards))throw 0;
-  const todo=[],sets=new Set();let skip=0;
+  const todo=[],sets=new Set(),R=ui.removed||{};let skip=0,kept=0;
   for(const x of d.cards){
     const s=SET_BY_ID[x&&x.set], c=s&&s.cards.find(k=>k[0]===String(x.num));
     if(!c){skip++;continue}
     let n=Math.max(0,x.n|0); const r=hasRev(c)?Math.max(0,x.r|0):0;
     if(!n&&!r)n=1;
-    if(n>count(s.id,c[0])||r>rcount(s.id,c[0])){todo.push([s,c,n,r]);sets.add(s.id)}
+    const moreN=n>count(s.id,c[0]), moreR=r>rcount(s.id,c[0]);
+    const addN=moreN&&!R[s.id+"|"+c[0]+"|0"], addR=moreR&&!R[s.id+"|"+c[0]+"|1"];   // wat je zelf op 0 zette, komt niet terug
+    if((moreN&&!addN)||(moreR&&!addR))kept++;
+    if(addN||addR){todo.push([s,c,addN?n:0,addR?r:0]);sets.add(s.id)}
   }
-  if(!todo.length){toast(skip?`Niets toegevoegd: ${skip} ${skip===1?"regel":"regels"} niet herkend.`:"Alle kaarten uit deze lijst had je al.");return}
-  if(!confirm(`${todo.length} ${todo.length===1?"kaart wordt":"kaarten worden"} toegevoegd in ${sets.size} ${sets.size===1?"map":"mappen"}. Wat je al had blijft staan. Doorgaan?`))return;
+  const keptTxt=kept?` ${kept} ${kept===1?"kaart die je zelf had weggehaald, blijft":"kaarten die je zelf had weggehaald, blijven"} weg.`:"";
+  if(!todo.length){toast((skip?`Niets toegevoegd: ${skip} ${skip===1?"regel":"regels"} niet herkend.`:"Alles uit deze lijst had je al.")+keptTxt);return}
+  const names=todo.length<=5?": "+todo.map(x=>x[1][1]).join(", "):"";
+  if(!confirm(`${todo.length} ${todo.length===1?"kaart wordt":"verschillende kaarten worden"} toegevoegd of aangevuld in ${sets.size} ${sets.size===1?"map":"mappen"}${names}. Wat je al had blijft staan.${keptTxt} Doorgaan?`))return;
   let fail=false;
   for(const [s,c,n,r] of todo){
     if(n>count(s.id,c[0])&&!setCount(s.id,c[0],n)){fail=true;break}
@@ -522,7 +538,12 @@ function mergeCards(d){
   }
   render(true);
   if(fail){toast("Bewaren lukte niet: de opslag van dit toestel is vol of geblokkeerd. De lijst is niet of maar deels toegevoegd.");return}
-  toast(`${todo.length} ${todo.length===1?"kaart":"kaarten"} toegevoegd${skip?", "+skip+" niet herkend":""}.`);
+  toast(`${todo.length} ${todo.length===1?"kaart":"verschillende kaarten"} toegevoegd of aangevuld${skip?", "+skip+" niet herkend":""}.${keptTxt}`);
+}
+/* Onthoudt wat je zelf op 0 zet, zodat de kaartenlijst het niet terugzet; zelf weer toevoegen wist dat */
+function markRemoved(sid,num,isRev,n){
+  const k=sid+"|"+num+"|"+(isRev?1:0);ui.removed={...(ui.removed||{})};
+  if(n===0)ui.removed[k]=1;else delete ui.removed[k];
 }
 /* ---------- weergaven ---------- */
 function statusHtml(){
@@ -614,13 +635,15 @@ function matcher(raw){
   if(m){const n=nz(m[1]),tot=nz(m[2]);return (s,c)=>nz(c[0])===n&&nz(s.printed)===tot}
   const pm=q.match(/^([a-z]+)\s*(\d+)$/);            // promonummer: "svp 205"
   if(pm&&SET_BY_ID[pm[1]]&&SET_BY_ID[pm[1]].promo){const n=nz(pm[2]);return (s,c)=>s.id===pm[1]&&nz(c[0])===n}
-  const ws=q.split(/\s+/), n=nz(q);
-  return (s,c)=>{const nm=c[1].toLowerCase();return nz(c[0])===n||ws.every(w=>nm.includes(w))};
+  const ws=q.split(/\s+/), n=nz(q), nums=ws.filter(w=>/^\d+$/.test(w)), words=ws.filter(w=>!/^\d+$/.test(w));
+  const one=nums.length===1&&words.length?nz(nums[0]):null;      // "pikachu 58": naam én nummer
+  return (s,c)=>{const nm=c[1].toLowerCase();
+    return nz(c[0])===n||ws.every(w=>nm.includes(w))||(one!==null&&nz(c[0])===one&&words.every(w=>nm.includes(w)))};
 }
 function findCards(raw,skip){
   const f=matcher(raw), hits=[];
   for(const s of SETS)if(s!==skip)for(const c of s.cards)if(f(s,c))hits.push([s,c]);
-  return hits.sort((a,b)=>b[0].date.localeCompare(a[0].date));
+  return hits.sort((a,b)=>(has(b[0].id,b[1][0])-has(a[0].id,a[1][0]))||b[0].date.localeCompare(a[0].date));   // wat je hebt eerst, dan nieuwste map
 }
 const ownedNote=(s,c)=>{const t=count(s.id,c[0])+rcount(s.id,c[0]);return t?" · heb ik"+(t>1?" ×"+t:""):""};
 function elsewhere(s){
@@ -652,18 +675,25 @@ function visibleCards(s){
 }
 const gridDims=()=>{const [c,r]=String(ui.grid||"3x3").split("x").map(Number);return {cols:c||3,rows:r||3,n:(c||3)*(r||3)}};
 const setLine=s=>{const st=setStats(s);return `${st.have} / ${st.total} · ${money(st.value)}`};
+const wideMQ=matchMedia("(min-width:900px)");
+const spreadN=()=>wideMQ.matches?2:1;        // breed scherm: twee pagina's naast elkaar
 function gridHtml(s){
-  const cs=visibleCards(s), {cols,rows,n}=gridDims(), pages=Math.max(1,Math.ceil(cs.length/n));
-  pageIdx=Math.min(Math.max(0,pageIdx),pages-1);
-  if(!setQuery.trim()&&((ui.pages||{})[s.id]|0)!==pageIdx){ui.pages={...(ui.pages||{}),[s.id]:pageIdx};lsSet(LS_UI,ui)}   // per map onthouden waar je was
+  const cs=visibleCards(s), {cols,rows,n}=gridDims(), sp=spreadN(), per=n*sp;
+  const pages=Math.max(1,Math.ceil(cs.length/n)), spreads=Math.max(1,Math.ceil(cs.length/per));
+  pageIdx=Math.min(Math.max(0,pageIdx),spreads-1);
+  if(!setQuery.trim()&&((ui.pages||{})[s.id]|0)!==pageIdx*sp){ui.pages={...(ui.pages||{}),[s.id]:pageIdx*sp};lsSet(LS_UI,ui)}   // per map onthouden waar je was
   if(!cs.length)return `<div class="empty">${setQuery.trim()?"Niet gevonden in deze map.":ui.filter==="heb"?"Je hebt nog geen kaarten uit deze map.":"Deze map is compleet. Er ontbreekt niets meer."}</div>`+elsewhere(s);
-  const pg=cs.slice(pageIdx*n,pageIdx*n+n), rng=i=>{const p=cs.slice(i*n,i*n+n);return ui.sort==="nummer"?` · nr. ${p[0][0]}–${p[p.length-1][0]}`:""};
-  return `<section class="page${ui.backs?" backs":""}${cols>3?" c4":""}" style="--c:${cols};--r:${rows}" aria-label="Pagina ${pageIdx+1} van ${pages}">
-      <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${pg.map(c=>tile(s,c)).join("")}${'<span class="slot" aria-hidden="true"></span>'.repeat(n-pg.length)}</div></section>
+  const sect=k=>{const pg=cs.slice(pageIdx*per+k*n,pageIdx*per+k*n+n);
+    return `<section class="page${ui.backs?" backs":""}${cols>3?" c4":""}" style="--c:${cols};--r:${rows}" aria-label="Pagina ${pageIdx*sp+k+1} van ${pages}">
+      <div class="grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${pg.map(c=>tile(s,c)).join("")}${'<span class="slot" aria-hidden="true"></span>'.repeat(n-pg.length)}</div></section>`};
+  const lbl=i=>{const a=i*sp+1,b=Math.min(pages,i*sp+sp),p=cs.slice(i*per,i*per+per);
+    return `Pagina ${a}${b>a?"–"+b:""} / ${pages}`+(ui.sort==="nummer"?` · nr. ${p[0][0]}–${p[p.length-1][0]}`:"")};
+  return `<div class="spread">${sect(0)}${sp>1?sect(1):""}</div>
     <div class="pager"><button class="ib" data-pg="-1" aria-label="Vorige pagina"${pageIdx?"":" disabled"}>${ic("back")}</button>
-      <select id="pgsel" aria-label="Ga naar pagina">${Array.from({length:pages},(_,i)=>`<option value="${i}"${i===pageIdx?" selected":""}>Pagina ${i+1} / ${pages}${esc(rng(i))}</option>`).join("")}</select>
-      <button class="ib" data-pg="1" aria-label="Volgende pagina"${pageIdx<pages-1?"":" disabled"}>${ic("next")}</button></div>`+elsewhere(s);
+      <select id="pgsel" aria-label="Ga naar pagina">${Array.from({length:spreads},(_,i)=>`<option value="${i}"${i===pageIdx?" selected":""}>${esc(lbl(i))}</option>`).join("")}</select>
+      <button class="ib" data-pg="1" aria-label="Volgende pagina"${pageIdx<spreads-1?"":" disabled"}>${ic("next")}</button></div>`+elsewhere(s);
 }
+wideMQ.addEventListener("change",()=>{if(current.view==="set"){pageIdx=Math.floor(((ui.pages||{})[current.set.id]|0)/spreadN());render(false)}});
 function turn(d){pageIdx+=d;$("gridwrap").innerHTML=gridHtml(current.set)}
 function viewSet(s){
   const st=setStats(s), pct=Math.round(st.have/st.total*100);
@@ -697,10 +727,8 @@ function viewMissing(){
   rows.sort((a,b)=>{const x=a[1][4],y=b[1][4];if(x==null)return y==null?0:1;if(y==null)return -1;return (x-y)*dir});
   const shown=rows.slice(0,150);
   return `<div class="top"><h1>Ontbreekt</h1></div>
-  <div class="stats" style="grid-template-columns:1fr 1fr">
-    <div class="stat"><b class="num">${n}</b><span>kaarten nog nodig ${all?`in ${started.length} mappen`:"in deze map"}</span></div>
-    <div class="stat"><b class="num">${money(cost)}</b><span>${all?"om ze allemaal compleet te maken":"om de map compleet te maken"}${nop?`, ${nop} zonder prijs`:""}</span></div>
-  </div>
+  <div class="hero"><div class="big num">${n}</div>
+    <div class="sub num">${n===1?"kaart":"kaarten"} nog nodig ${all?`in ${started.length} mappen`:"in deze map"} · ${money(cost)} om ${all?"ze":"hem"} compleet te maken${nop?` · ${nop} zonder prijs`:""}</div></div>
   <div class="controls">
     <select id="missSet" aria-label="Map">${started.map(s=>{const st=setStats(s);return `<option value="${s.id}"${sel===s.id?" selected":""}>${esc(s.name)} (${st.have} / ${st.total})</option>`}).join("")}<option value="*"${all?" selected":""}>Alle ${started.length} mappen samen</option></select>
     ${seg("missSort",[["goedkoop","Goedkoopst eerst"],["duur","Duurst eerst"]],ui.missSort)}
@@ -719,32 +747,41 @@ function viewValue(){
   const max=perSet[0][1].value||1;
   return `<div class="top"><h1>Waarde</h1></div>
   <section class="summary"><div><div class="lbl">Totale waarde, alle exemplaren</div><div class="big num">${money(total)}</div></div></section>
+  <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,10).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>
   <h2>Per map</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" style="--sc:${serCol(s)}" data-set="${s.id}">
     <span class="name">${esc(s.name)}</span><span class="val num">${money(st.value)}</span>
     <span class="bar"><span style="width:${Math.max(2,st.value/max*100)}%"></span></span></button>`).join("")}</div>
-  <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,50).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>
+  ${rows.length>10?`<h2>De volgende ${Math.min(40,rows.length-10)} kaarten</h2><div class="list">${rows.slice(10,50).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>`:""}
   ${priceNote()}`;
 }
 
 let current={view:"sets",set:null};
+const lastY={}, viewKey=()=>current.view+(current.set?":"+current.set.id:"");
+addEventListener("scroll",()=>{lastY[viewKey()]=window.scrollY},{passive:true});   // per scherm onthouden waar je was
+try{history.scrollRestoration="manual"}catch{}
 function route(){
+  lastY[viewKey()]=window.scrollY;                 // het scherm dat je verlaat: onthoud waar je was
   if(sheetRef){$("scrim").hidden=true;sheetRef=null}
+  $("toast").hidden=true;
   pinned.clear();      // een open venster hoort bij het scherm dat je verlaat
   const h=(location.hash||"#sets").slice(1);
-  if(h.startsWith("set-")&&SET_BY_ID[h.slice(4)]){if(!current.set||current.set.id!==h.slice(4)){setQuery="";pageIdx=(ui.pages||{})[h.slice(4)]|0;showSearch=false}current={view:"set",set:SET_BY_ID[h.slice(4)]}}
+  if(h.startsWith("set-")&&SET_BY_ID[h.slice(4)]){if(!current.set||current.set.id!==h.slice(4)){setQuery="";pageIdx=Math.floor(((ui.pages||{})[h.slice(4)]|0)/spreadN());showSearch=false}current={view:"set",set:SET_BY_ID[h.slice(4)]}}
   else if(h==="ontbreekt"||h==="waarde")current={view:h,set:null};
   else current={view:"sets",set:null};
   const j=jump;jump=null;
   if(j&&current.set&&current.set.id===j.sid){      // open de map op de pagina van die kaart, ook als een filter hem zou verbergen
     pinned.add(j.num);
     const i=visibleCards(current.set).findIndex(c=>c[0]===j.num);
-    if(i>=0)pageIdx=Math.floor(i/gridDims().n);
+    if(i>=0)pageIdx=Math.floor(i/(gridDims().n*spreadN()));
   }
+  const y=current.view==="set"?0:(lastY[viewKey()]||0);
   render(true);
+  if(y)window.scrollTo(0,y);
   if(j){const el=[...document.querySelectorAll("#gridwrap .card")].find(x=>x.dataset.num===j.num);if(el)el.classList.add("hit")}
 }
 function render(top){
   const a=$("app"), y=window.scrollY;
+  a.classList.toggle("setview",current.view==="set");
   a.innerHTML=current.view==="set"?viewSet(current.set):current.view==="ontbreekt"?viewMissing():current.view==="waarde"?viewValue():viewSets();
   document.querySelectorAll("nav a").forEach(n=>{
     const on=n.dataset.tab===(current.view==="set"?"sets":current.view);
@@ -755,8 +792,9 @@ function go(hash){if(location.hash==="#"+hash)route();else location.hash=hash}
 
 /* ---------- vensters: kaart, paneel, menu, logboek ---------- */
 let sheetRef=null;       // {kind:"card",s,c} | {kind:"panel"} | {kind:"menu"} | {kind:"log"}
-function openSheet(s,c){sheetRef={kind:"card",s,c};drawSheet();$("scrim").hidden=false;refreshPrice(s,c)}
-function openKind(kind){sheetRef={kind};drawSheet();$("scrim").hidden=false}
+function showScrim(){const was=$("scrim").hidden;$("scrim").hidden=false;if(was||!$("sheet").contains(document.activeElement))$("sheet").focus()}
+function openSheet(s,c){sheetRef={kind:"card",s,c};drawSheet();showScrim();refreshPrice(s,c)}
+function openKind(kind){sheetRef={kind};drawSheet();showScrim()}
 function stepper(label,n,which,sub){
   return `<div class="stepper"><span>${label}${sub?`<br><span class="muted small num">${sub}</span>`:""}</span><div><button data-step="-1" data-which="${which}" aria-label="${label}: één minder"${n?"":" disabled"}>−</button><output class="num">${n}</output><button data-step="1" data-which="${which}" aria-label="${label}: één meer">+</button></div></div>`;
 }
@@ -812,8 +850,9 @@ function logHtml(){
     <button class="btn" data-close>Klaar</button>`;
 }
 function drawSheet(){
-  const k=sheetRef.kind;
+  const k=sheetRef.kind, f=document.activeElement, sel=f&&$("sheet").contains(f)&&f.dataset.step?`[data-step="${f.dataset.step}"][data-which="${f.dataset.which}"]`:null;
   $("sheet").innerHTML=k==="panel"?panelHtml():k==="menu"?menuHtml():k==="log"?logHtml():cardSheetHtml();
+  if(!$("scrim").hidden){const b=sel&&$("sheet").querySelector(sel+":not([disabled])");(b||$("sheet")).focus()}   // focus blijft in het venster
 }
 function closeSheet(){$("scrim").hidden=true;sheetRef=null;render(false)}
 function saveUi(){lsSet(LS_UI,ui)}
@@ -874,7 +913,16 @@ document.addEventListener("input",e=>{
   if(e.target.id==="q"){query=e.target.value;$("results").innerHTML=searchResults();$("browse").hidden=query.trim().length>1}
   else if(e.target.id==="sq"){setQuery=e.target.value;pageIdx=0;$("gridwrap").innerHTML=gridHtml(current.set)}
 });
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("scrim").hidden)closeSheet()});
+document.addEventListener("keydown",e=>{
+  if($("scrim").hidden)return;
+  if(e.key==="Escape"){closeSheet();return}
+  if(e.key!=="Tab")return;                       // Tab blijft binnen het open venster
+  const f=[...$("sheet").querySelectorAll("button:not([disabled]),a[href],input,select")];if(!f.length)return;
+  const a=document.activeElement, first=f[0], last=f[f.length-1];
+  if(!f.includes(a)){e.preventDefault();(e.shiftKey?last:first).focus()}
+  else if(e.shiftKey&&a===first){e.preventDefault();last.focus()}
+  else if(!e.shiftKey&&a===last){e.preventDefault();first.focus()}
+});
 addEventListener("hashchange",route);
 
 (async function start(){
