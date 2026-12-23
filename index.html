@@ -345,7 +345,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const eur=new Intl.NumberFormat("nl-NL",{style:"currency",currency:"EUR"});
 const money=v=>v==null?"–":eur.format(v);
 const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch{return d}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};   // false: opslag vol of geblokkeerd
 const count=(sid,num)=>(owned[sid]&&owned[sid][num])|0;
 const rcount=(sid,num)=>(rev[sid]&&rev[sid][num])|0;
 const has=(sid,num)=>count(sid,num)+rcount(sid,num)>0;
@@ -422,12 +422,32 @@ function undo(e){
 /* ---------- opslag ---------- */
 function setCount(sid,num,n,isRev){
   if(mode==="loading"){toast("Je verzameling wordt nog geladen. Probeer het zo opnieuw.");return false}
-  const m=isRev?rev:owned, o=m[sid]||(m[sid]={});
+  syncStore();                                   // eerst lezen wat er staat: een ander venster kan iets hebben gewijzigd
+  const m=isRev?rev:owned, had=sid in m, o=m[sid]||(m[sid]={}), old=o[num]|0;
   if(n>0)o[num]=n; else delete o[num];
-  lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);
+  if(!lsSet(isRev?LS_REV:LS_OWNED,m)){           // niet bewaard: draai terug en zeg het, in plaats van te doen alsof het gelukt is
+    if(old>0)o[num]=old; else delete o[num];
+    if(!had)delete m[sid];
+    toast(SAVE_FAIL);
+    return false;
+  }
   if(cloudOk[sid]){clearTimeout(timers[sid]);timers[sid]=setTimeout(()=>pushSet(sid),700)}
   return true;
 }
+const SAVE_FAIL="Bewaren lukte niet: de opslag van dit toestel is vol of geblokkeerd. Er is niets gewijzigd.";
+/* Neemt de bewaarde verzameling over in het geheugen. Bij een leesfout of een onbruikbare waarde blijft het geheugen staan. */
+function syncStore(){
+  for(const [k,set] of [[LS_OWNED,v=>owned=v],[LS_REV,v=>rev=v]]){
+    let v;try{v=JSON.parse(localStorage.getItem(k))}catch{continue}
+    if(v&&typeof v==="object"&&!Array.isArray(v))set(v);
+  }
+}
+/* Een ander venster van de app heeft iets bewaard: neem het over en teken opnieuw */
+addEventListener("storage",e=>{
+  if(mode==="loading"||(e.key!==null&&e.key!==LS_OWNED&&e.key!==LS_REV&&e.key!==LS_LOG))return;
+  syncStore();const l=lsGet(LS_LOG,[]);if(Array.isArray(l))log=l;
+  render(false);if(sheetRef)drawSheet();
+});
 function pushSet(sid){
   const data={n:{...(owned[sid]||{})},r:{...(rev[sid]||{})},t:Date.now()};
   chains[sid]=(chains[sid]||Promise.resolve()).then(()=>db.doc("owned/"+sid).set(data))
@@ -469,7 +489,9 @@ async function importBackup(file){
     if(d.app==="kaartenmap"&&d.type==="toevoegen"){mergeCards(d);return}
     if(d.app!=="kaartenmap"||typeof d.owned!=="object")throw 0;
     if(!confirm("Je huidige verzameling op dit toestel wordt vervangen door de back-up van "+String(d.date||"").slice(0,10)+". Doorgaan?"))return;
-    owned=d.owned||{};rev=d.rev||{};lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);render(true);toast("Back-up teruggezet.");
+    const o=owned,r=rev;owned=d.owned||{};rev=d.rev||{};
+    if(!lsSet(LS_OWNED,owned)||!lsSet(LS_REV,rev)){owned=o;rev=r;lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);toast(SAVE_FAIL);return}
+    render(true);toast("Back-up teruggezet.");
   }catch{toast("Dit bestand is geen geldige Kaartenmap-back-up of kaartenlijst.")}
 }
 /* Kaartenlijst ophalen: leest kaartenlijst.json van de site zelf, zodat er geen bestand naar de telefoon hoeft */
@@ -493,11 +515,14 @@ function mergeCards(d){
   }
   if(!todo.length){toast(skip?`Niets toegevoegd: ${skip} ${skip===1?"regel":"regels"} niet herkend.`:"Alle kaarten uit deze lijst had je al.");return}
   if(!confirm(`${todo.length} ${todo.length===1?"kaart wordt":"kaarten worden"} toegevoegd in ${sets.size} ${sets.size===1?"map":"mappen"}. Wat je al had blijft staan. Doorgaan?`))return;
+  let fail=false;
   for(const [s,c,n,r] of todo){
-    if(n>count(s.id,c[0]))setCount(s.id,c[0],n);
-    if(r>rcount(s.id,c[0]))setCount(s.id,c[0],r,true);
+    if(n>count(s.id,c[0])&&!setCount(s.id,c[0],n)){fail=true;break}
+    if(r>rcount(s.id,c[0])&&!setCount(s.id,c[0],r,true)){fail=true;break}
   }
-  render(true);toast(`${todo.length} ${todo.length===1?"kaart":"kaarten"} toegevoegd${skip?", "+skip+" niet herkend":""}.`);
+  render(true);
+  if(fail){toast("Bewaren lukte niet: de opslag van dit toestel is vol of geblokkeerd. De lijst is niet of maar deels toegevoegd.");return}
+  toast(`${todo.length} ${todo.length===1?"kaart":"kaarten"} toegevoegd${skip?", "+skip+" niet herkend":""}.`);
 }
 /* ---------- weergaven ---------- */
 function statusHtml(){
