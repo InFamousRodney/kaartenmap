@@ -347,7 +347,7 @@ let rev={};              // {setId:{kaartnummer:aantal}} reverse holo
 let query="", setQuery="";
 let mode="loading";      // loading | cloud | local
 let db=null; const cloudOk={}, timers={}, chains={};
-let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{},removed:{}};
+let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",missScope:"basis",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{},removed:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
 let meta={};             // {"setId|nummer":{l:taal,c:staat,p:eigen prijs per stuk}}; geldt voor al je exemplaren van die kaart
 const LANGS=[["en","Engels"],["nl","Nederlands"],["de","Duits"],["fr","Frans"],["es","Spaans"],["it","Italiaans"],["pt","Portugees"],["ja","Japans"],["xx","Anders"]];
@@ -760,22 +760,27 @@ function viewMissing(){
   const pct=s=>{const st=setStats(s);return st.have/st.total};
   started.sort((a,b)=>pct(b)-pct(a));
   const sel=ui.missSet==="*"?"*":started.some(s=>s.id===ui.missSet)?ui.missSet:started[0].id;   // standaard: de map waar je het verst mee bent
-  const rows=[];let cost=0,n=0,nop=0;
+  const rows=[];let cost=0,n=0,nop=0,extra=0;
+  const basis=ui.missScope!=="master";            // basisset: de genummerde kaarten tot en met het gedrukte totaal (059/084); masterset: ook de geheime kaarten erboven
+  const inBase=(s,c)=>s.rp||s.promo||(/^\d+$/.test(c[0])&&+c[0]<=s.printed);
   for(const s of started){ if(sel!=="*"&&sel!==s.id)continue;
-    for(const c of s.cards)if(!has(s.id,c[0])){rows.push([s,c]);n++;if(c[4]!=null)cost+=c[4];else nop++} }
+    for(const c of s.cards)if(!has(s.id,c[0])){
+      if(!inBase(s,c)){extra++;if(basis)continue}
+      rows.push([s,c]);n++;if(c[4]!=null)cost+=c[4];else nop++} }
   const all=sel==="*";
   const dir=ui.missSort==="goedkoop"?1:-1;
   rows.sort((a,b)=>{const x=a[1][4],y=b[1][4];if(x==null)return y==null?0:1;if(y==null)return -1;return (x-y)*dir});
   const shown=rows.slice(0,150);
   return `<div class="top"><h1>Ontbreekt</h1></div>
   <div class="hero"><div class="big num">${n}</div>
-    <div class="sub num">${n===1?"kaart":"kaarten"} nog nodig ${all?`in ${started.length} mappen`:"in deze map"} · ${money(cost)} om ${all?"ze":"hem"} compleet te maken${nop?` · ${nop} zonder prijs`:""}</div></div>
+    <div class="sub num">${n===1?"kaart":"kaarten"} nog nodig voor de ${basis?"basisset":"masterset"} ${all?`van ${started.length} mappen`:"van deze map"} · ${money(cost)} om ${all?"ze":"hem"} compleet te maken${nop?` · ${nop} zonder prijs`:""}${basis&&extra?` · daarnaast ${extra} geheime ${extra===1?"kaart":"kaarten"} in de masterset`:""}</div></div>
   <div class="controls">
     <select id="missSet" aria-label="Map">${started.map(s=>{const st=setStats(s);return `<option value="${s.id}"${sel===s.id?" selected":""}>${esc(s.name)} (${st.have} / ${st.total})</option>`}).join("")}<option value="*"${all?" selected":""}>Alle ${started.length} mappen samen</option></select>
+    ${seg("mscope",[["basis","Basisset"],["master","Masterset"]],basis?"basis":"master")}
     ${seg("missSort",[["goedkoop","Goedkoopst eerst"],["duur","Duurst eerst"]],ui.missSort)}
   </div>
   ${rows.length?`<div class="list">${shown.map(([s,c])=>cardRow(s,c)).join("")}</div>${rows.length>shown.length?`<p class="note">De eerste ${shown.length} van ${rows.length} kaarten. Kies een map om minder te zien.</p>`:""}`
-    :`<div class="empty">Niets meer nodig. Deze selectie is compleet.</div>`}
+    :`<div class="empty">Niets meer nodig. ${basis&&extra?`De basisset is compleet; in de masterset ontbreken nog ${extra} geheime ${extra===1?"kaart":"kaarten"}.`:"Deze selectie is compleet."}</div>`}
   ${priceNote()}`;
 }
 /* Dubbel: elke versie waar je er meer dan één van hebt. Een reverse holo naast een gewone telt niet als dubbel. */
@@ -974,6 +979,7 @@ document.addEventListener("click",e=>{
   }
   if(t.classList.contains("crow")){const s=SET_BY_ID[d.set];openSheet(s,s.cards.find(x=>x[0]===d.num));return}
   if(d.set){go("set-"+d.set);return}
+  if(d.mscope){ui.missScope=d.mscope;saveUi();render(false);return}
   if(d.misssort){ui.missSort=d.misssort;saveUi();render(false);return}   // de browser schrijft data-missSort als data-misssort
 });
 document.addEventListener("change",e=>{
