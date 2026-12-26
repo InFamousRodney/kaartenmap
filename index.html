@@ -635,14 +635,17 @@ function viewSets(){
 /* Zoeken: op (delen van) de naam, op kaartnummer, of op nummer/totaal zoals het linksonder op de kaart staat (045/198) */
 function matcher(raw){
   const q=raw.trim().toLowerCase(), nz=x=>String(x).toLowerCase().replace(/^0+(?=.)/,"");
+  const num=(s,c)=>nz(s.rp?c[0].replace(/[a-z]+$/i,""):c[0]);       // herdrukken (s.rp) dragen het nummer van de oorspronkelijke kaart
   const m=q.match(/^([a-z]*\d+[a-z]*)\s*\/\s*([a-z]*\d+)$/);
-  if(m){const n=nz(m[1]),tot=nz(m[2]);return (s,c)=>nz(c[0])===n&&nz(s.printed)===tot}
-  const pm=q.match(/^([a-z]+)\s*(\d+)$/);            // promonummer: "svp 205"
-  if(pm&&SET_BY_ID[pm[1]]&&SET_BY_ID[pm[1]].promo){const n=nz(pm[2]);return (s,c)=>s.id===pm[1]&&nz(c[0])===n}
+  if(m){const n=nz(m[1]),tot=nz(m[2]);return (s,c)=>s.rp?num(s,c)===n:nz(c[0])===n&&nz(s.printed)===tot}   // bij herdrukken klopt het totaal niet met de map
   const ws=q.split(/\s+/), n=nz(q), nums=ws.filter(w=>/^\d+$/.test(w)), words=ws.filter(w=>!/^\d+$/.test(w));
   const one=nums.length===1&&words.length?nz(nums[0]):null;      // "pikachu 58": naam én nummer
-  return (s,c)=>{const nm=c[1].toLowerCase();
-    return nz(c[0])===n||ws.every(w=>nm.includes(w))||(one!==null&&nz(c[0])===one&&words.every(w=>nm.includes(w)))};
+  const byName=(s,c)=>{const nm=c[1].toLowerCase();
+    return num(s,c)===n||ws.every(w=>nm.includes(w))||(one!==null&&num(s,c)===one&&words.every(w=>nm.includes(w)))};
+  const pm=q.match(/^([a-z0-9]*[a-z])\s*(\d+[a-z]*)(?:\s*\/\s*\d+)?$/);   // setcode met nummer, zoals linksonder op de kaart: "pbl 059", "svp 205", "30c 033/128"
+  const code=pm&&SETS.filter(s=>s.id===pm[1]||(s.ab||"").toLowerCase()===pm[1]);
+  if(code&&code.length){const k=nz(pm[2]);return (s,c)=>(code.includes(s)&&num(s,c)===k)||byName(s,c)}
+  return byName;
 }
 function findCards(raw,skip){
   const f=matcher(raw), hits=[];
@@ -661,7 +664,7 @@ function searchResults(){
   const q=query.trim().toLowerCase();
   if(q.length<2)return "";
   const hits=findCards(query);
-  if(!hits.length)return `<h2>Zoekresultaat</h2><div class="empty">Geen kaart gevonden met "${esc(query.trim())}". Kaartnamen zijn in het Engels. Je kunt ook het nummer linksonder op de kaart typen, bijvoorbeeld 045/198.</div>`;
+  if(!hits.length)return `<h2>Zoekresultaat</h2><div class="empty">Geen kaart gevonden met "${esc(query.trim())}". Kaartnamen zijn in het Engels. Je kunt ook het nummer linksonder op de kaart typen, bijvoorbeeld 045/198 of PBL 059.</div>`;
   return `<h2>${hits.length} ${hits.length===1?"kaart":"kaarten"} gevonden</h2><div class="list">${hits.slice(0,80).map(([s,c])=>cardRow(s,c,ownedNote(s,c))).join("")}</div>
     ${hits.length>80?`<p class="note">De eerste 80 resultaten. Typ meer letters om verder te verfijnen.</p>`:""}`;
 }
