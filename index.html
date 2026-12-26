@@ -168,7 +168,10 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .scrim[hidden]{display:none}
 .sheet{background:var(--surface);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);
   max-height:88%;overflow:auto;display:grid;gap:14px}
-.sheet .head{display:grid;grid-template-columns:132px 1fr;gap:14px;align-items:start}
+.sheet .head{display:grid;grid-template-columns:104px 1fr 40px;gap:12px;align-items:start}
+.sheet .mtog{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:none;color:var(--ink);border-radius:var(--r);padding:12px 14px;font-weight:600}
+.sheet .mtog span{min-width:0;overflow-wrap:anywhere}
+.sheet .mtog b{font-weight:700;color:var(--muted);flex:none}
 .sheet .card{pointer-events:none}
 .sheet h3{font:800 22px/1.1 var(--display);margin:0 0 6px;overflow-wrap:anywhere}
 .sheet .price{font:800 28px/1 var(--display)}
@@ -401,7 +404,8 @@ function toast(msg,undoFn){
   const t=$("toast");t.textContent="";const m=document.createElement("span");m.textContent=msg;t.appendChild(m);
   if(undoFn){const b=document.createElement("button");b.textContent="Ongedaan maken";b.onclick=()=>{t.hidden=true;undoFn()};t.appendChild(b)}
   t.classList.toggle("top",!$("scrim").hidden);     // met een venster open: bovenaan, zodat de knoppen in het venster vrij blijven
-  t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,undoFn?8000:4000);
+  t.onclick=e=>{if(!e.target.closest("button"))t.hidden=true};     // tik op de melding zelf en hij is weg
+  t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,undoFn?6000:4000);
 }
 const IC={back:'<path d="M15 6l-6 6 6 6"/>',next:'<path d="M9 6l6 6-6 6"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
   sliders:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
@@ -820,18 +824,22 @@ function viewNoPrice(){
 function viewValue(){
   const rows=[];let total=0;const perSet=[];
   for(const s of SETS){const st=setStats(s);if(!st.have)continue;perSet.push([s,st]);total+=st.value;
-    for(const c of s.cards){const k=count(s.id,c[0])+rcount(s.id,c[0]);if(k)rows.push([s,c,k])}}
+    for(const c of s.cards){const n=count(s.id,c[0]),r=rcount(s.id,c[0]);if(!(n+r))continue;
+      const pn=n?priceN(s,c):null,pr=r?priceR(s,c):null,tot=(pn!=null?pn*n:0)+(pr!=null?pr*r:0),known=(n&&pn!=null)||(r&&pr!=null);
+      const each=n&&r&&pn!==pr?null:(n?pn:pr);       // één stukprijs, tenzij gewone en reverse verschillen
+      rows.push([s,c,n+r,known?tot:null,each])}}
   if(!rows.length)return `<div class="top"><h1>Waarde</h1></div><div class="empty">Zodra je kaarten hebt aangetikt, zie je hier je waardevolste kaarten en de waarde per map.</div>`;
-  rows.sort((a,b)=>(shownPrice(b[0],b[1])??-1)-(shownPrice(a[0],a[1])??-1));   // prijs van de versie die je hebt
+  rows.sort((a,b)=>(b[3]??-1)-(a[3]??-1));          // op wat je exemplaren samen waard zijn
+  const vrow=([s,c,k,tot,each])=>cardRow(s,c,k>1?` · ×${k}${each!=null?" · "+money(each)+" per stuk":""}`:"",tot);
   perSet.sort((a,b)=>b[1].value-a[1].value);
   const max=perSet[0][1].value||1;
   return `<div class="top"><h1>Waarde</h1></div>
   <section class="summary"><div><div class="lbl">Totale waarde, alle exemplaren</div><div class="big num">${money(total)}</div></div></section>
-  <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,10).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>
+  <h2>Je waardevolste kaarten</h2><div class="list">${rows.slice(0,10).map(vrow).join("")}</div>
   <h2>Per map</h2><div class="list">${perSet.map(([s,st])=>`<button class="setrow" style="--sc:${serCol(s)}" data-set="${s.id}">
     <span class="name">${esc(s.name)}</span><span class="val num">${money(st.value)}</span>
     <span class="bar"><span style="width:${Math.max(2,st.value/max*100)}%"></span></span></button>`).join("")}</div>
-  ${rows.length>10?`<h2>De volgende ${Math.min(40,rows.length-10)} kaarten</h2><div class="list">${rows.slice(10,50).map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"")).join("")}</div>`:""}
+  ${rows.length>10?`<h2>De volgende ${Math.min(40,rows.length-10)} kaarten</h2><div class="list">${rows.slice(10,50).map(vrow).join("")}</div>`:""}
   ${priceNote()}`;
 }
 
@@ -873,7 +881,8 @@ function go(hash){if(location.hash==="#"+hash)route();else location.hash=hash}
 /* ---------- vensters: kaart, paneel, menu, logboek ---------- */
 let sheetRef=null;       // {kind:"card",s,c} | {kind:"panel"} | {kind:"menu"} | {kind:"log"}
 function showScrim(){const was=$("scrim").hidden;$("scrim").hidden=false;if(was||!$("sheet").contains(document.activeElement))$("sheet").focus()}
-function openSheet(s,c){sheetRef={kind:"card",s,c};drawSheet();showScrim();refreshPrice(s,c)}
+let metaOpen=false;       // taal, staat en eigen prijs staan ingeklapt tot je ze wilt wijzigen
+function openSheet(s,c){metaOpen=false;sheetRef={kind:"card",s,c};drawSheet();showScrim();refreshPrice(s,c)}
 function openKind(kind){sheetRef={kind};drawSheet();showScrim()}
 function stepper(label,n,which,sub){
   return `<div class="stepper"><span>${label}${sub?`<br><span class="muted small num">${sub}</span>`:""}</span><div><button data-step="-1" data-which="${which}" aria-label="${label}: één minder"${n?"":" disabled"}>−</button><output class="num">${n}</output><button data-step="1" data-which="${which}" aria-label="${label}: één meer">+</button></div></div>`;
@@ -889,16 +898,19 @@ function cardSheetHtml(){
   const metaHtml=n+r?`<div class="mgrid"><label>Taal${sel("l",LANGS,m.l||"en")}</label><label>Staat${sel("c",CONDS,m.c||"")}</label></div>
     <label class="mprice">Eigen prijs per stuk in euro (optioneel)<input type="text" inputmode="decimal" data-meta="p" autocomplete="off" value="${own!=null?own.toFixed(2).replace(".",","):""}" placeholder="${c[4]!=null?"Leeg = Cardmarket "+money(c[4]):"Bijvoorbeeld 2,50"}"></label>
     <p class="muted small" style="margin:0">Taal, staat en eigen prijs gelden voor al je exemplaren van deze kaart.</p>`:"";
+  const mSum=[m.l&&m.l!=="en"?lblOf(LANGS,m.l):"",m.c?lblOf(CONDS,m.c):"",own!=null?money(own)+" per stuk":""].filter(Boolean).join(" · ");
   return `<div class="head">${tile(s,c,"div",true)}
     <div><h3>${esc(c[1])}</h3>
       <div class="muted small">${esc(s.name)} · nr. ${esc(c[0])} van ${s.printed}</div>
       <div class="muted small">${esc(rarOf(c))} · ${esc(TYPE_NL[typeOf(c)]||typeOf(c))}</div>
       <div class="price num" style="margin-top:10px">${money(shownPrice(s,c))}</div>
       <div class="muted small">${own!=null?"Je eigen prijs per stuk":shownPrice(s,c)==null?"Geen Cardmarket-prijs bekend":"Cardmarket-trendprijs per stuk"}${n+r>1&&tot?" · samen "+money(tot):""}</div>
-      ${off?`<div class="small" style="color:var(--warn);margin-top:4px">Deze prijs gaat uit van een Engelse kaart in nette staat. Vul hieronder je eigen prijs in als die afwijkt.</div>`:""}</div></div>
+      ${off?`<div class="small" style="color:var(--warn);margin-top:4px">Deze prijs gaat uit van een Engelse kaart in nette staat. Vul hieronder je eigen prijs in als die afwijkt.</div>`:""}</div>
+    <button class="ib" data-close aria-label="Sluiten">${ic("x")}</button></div>
     ${stepper(hasRev(c)?"Gewone versie":"Aantal in bezit",n,"n",hasRev(c)?money(c[4]):"")}
     ${hasRev(c)?stepper("Reverse holo",r,"r",c[5]?money(c[5]):"geen aparte prijs bekend"):""}
-    ${metaHtml}
+    ${n+r?`<button class="mtog" data-mtog aria-expanded="${metaOpen}"><span>Taal, staat en eigen prijs${mSum?`<br><span class="muted small">${esc(mSum)}</span>`:""}</span><b>${metaOpen?"Verberg":"Wijzig"}</b></button>`:""}
+    ${metaOpen?metaHtml:""}
     ${current.set===s?"":`<button class="btn ghost" data-jump>Bekijk in map ${esc(s.name)}</button>`}
     <a class="btn ghost" href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}" target="_blank" rel="noopener">Zoek op Cardmarket</a>
     <button class="btn" data-close>Klaar</button>`;
@@ -957,6 +969,7 @@ document.addEventListener("click",e=>{
   if(t.closest("#sheet")){
     if(d.step){const {s,c}=sheetRef,isR=d.which==="r";change(s,c,(isR?rcount:count)(s.id,c[0])+ +d.step,isR);drawSheet()}
     else if("close" in d)closeSheet();
+    else if("mtog" in d){metaOpen=!metaOpen;drawSheet()}
     else if("jump" in d){const {s,c}=sheetRef;jump={sid:s.id,num:c[0]};go("set-"+s.id)}
     else if(d.undo){const en=log[+d.undo];if(en)undo(en)}
     else if(d.grid||d.sortv||d.filter){
