@@ -895,7 +895,7 @@ document.addEventListener("click",e=>{
   }
   if(t.classList.contains("crow")){const s=SET_BY_ID[d.set];openSheet(s,s.cards.find(x=>x[0]===d.num));return}
   if(d.set){go("set-"+d.set);return}
-  if(d.missSort){ui.missSort=d.missSort;saveUi();render(false);return}
+  if(d.misssort){ui.missSort=d.misssort;saveUi();render(false);return}   // de browser schrijft data-missSort als data-misssort
 });
 document.addEventListener("change",e=>{
   const t=e.target;
