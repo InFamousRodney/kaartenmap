@@ -99,6 +99,11 @@ select{border:1px solid var(--line);background:var(--surface);border-radius:999p
 .chk,.rv{position:absolute;top:5px;min-width:22px;height:22px;border-radius:11px;font-size:12px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
 .chk{right:5px;background:var(--have);color:var(--surface)}
 .rv{left:5px;background:var(--accent);color:var(--accent-ink)}
+.lng{position:absolute;left:5px;top:5px;min-width:22px;height:22px;border-radius:11px;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;background:var(--warn);color:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.card.rev .lng{top:31px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mgrid label,.mprice{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}
+.mgrid select,.mprice input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:600;max-width:none}
 .card.have .chk,.card.rev .rv{display:flex}
 .search{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:11px 16px;font-size:16px;margin:14px 0 0}
 .search::placeholder{color:var(--muted)}
@@ -334,7 +339,7 @@ const TYPE_NL={Grass:"Gras",Fire:"Vuur",Water:"Water",Lightning:"Elektrisch",Psy
   Metal:"Metaal",Colorless:"Kleurloos",Dragon:"Draak",Fairy:"Fee",Trainer:"Trainer",Energy:"Energie"};
 const RAR_SHORT={"Common":"C","Uncommon":"U","Rare":"R","Double Rare":"RR","Ultra Rare":"UR","Illustration Rare":"IR",
   "Special Illustration Rare":"SIR","Hyper Rare":"HR","Rare Holo":"Holo","ACE SPEC Rare":"ACE","Shiny Rare":"S","Shiny Ultra Rare":"SUR","Mega Hyper Rare":"MHR"};
-const LS_OWNED="kaartenmap.owned.v1", LS_REV="kaartenmap.rev.v1", LS_UI="kaartenmap.ui.v1", LS_LOG="kaartenmap.log.v1", COLS=16;
+const LS_OWNED="kaartenmap.owned.v1", LS_REV="kaartenmap.rev.v1", LS_UI="kaartenmap.ui.v1", LS_LOG="kaartenmap.log.v1", LS_META="kaartenmap.meta.v1", COLS=16;
 
 let META={rarities:[],types:[],priceDate:null}, SETS=[], SET_BY_ID={};
 let owned={};            // {setId:{kaartnummer:aantal}} gewone versie
@@ -344,6 +349,9 @@ let mode="loading";      // loading | cloud | local
 let db=null; const cloudOk={}, timers={}, chains={};
 let ui={filter:"alles",sort:"nummer",quick:true,missSort:"goedkoop",missSet:"",tab:"bezig",setSort:"compleet",listView:"lijst",grid:"3x3",sleeve:false,backs:false,priceOn:true,numOn:true,touched:{},pages:{},removed:{}};
 let log=[];              // laatste 20 wijzigingen: {t,sid,num,r,from,to}
+let meta={};             // {"setId|nummer":{l:taal,c:staat,p:eigen prijs per stuk}}; geldt voor al je exemplaren van die kaart
+const LANGS=[["en","Engels"],["nl","Nederlands"],["de","Duits"],["fr","Frans"],["es","Spaans"],["it","Italiaans"],["pt","Portugees"],["ja","Japans"],["xx","Anders"]];
+const CONDS=[["","Niet ingevuld"],["mt","Mint"],["nm","Near Mint"],["ex","Excellent"],["gd","Good"],["lp","Light Played"],["pl","Played"],["po","Poor"]];
 let pageIdx=0, showSearch=false;
 let jump=null;           // {sid,num}: kaart waar de map op moet openen
 const pinned=new Set();  // kaarten die je net hebt gewijzigd: blijven staan bij een filter, zodat er niets onder je vinger verschuift
@@ -359,6 +367,19 @@ const rcount=(sid,num)=>(rev[sid]&&rev[sid][num])|0;
 const has=(sid,num)=>count(sid,num)+rcount(sid,num)>0;
 const hasRev=c=>c[5]!==0;
 const revPrice=c=>c[5]||c[4];
+const metaOf=(s,c)=>meta[s.id+"|"+c[0]]||{};
+const ownP=(s,c)=>{const p=metaOf(s,c).p;return typeof p==="number"&&p>=0?p:null};
+const priceN=(s,c)=>ownP(s,c)??c[4];             // je eigen prijs gaat voor de Cardmarket-prijs, alleen voor kaarten die je hebt
+const priceR=(s,c)=>ownP(s,c)??revPrice(c);
+const lblOf=(L,v)=>(L.find(x=>x[0]===v)||[])[1]||"";
+const metaTxt=(s,c)=>{if(!has(s.id,c[0]))return "";const m=metaOf(s,c);return (m.l&&m.l!=="en"?" · "+lblOf(LANGS,m.l):"")+(m.c?" · "+lblOf(CONDS,m.c):"")};
+function setMeta(s,c,k,v){
+  const key=s.id+"|"+c[0], old=meta[key], m={...(old||{})};
+  if(v===""||v==null||(k==="l"&&v==="en"))delete m[k];else m[k]=v;
+  if(Object.keys(m).length)meta[key]=m;else delete meta[key];
+  if(!lsSet(LS_META,meta)){if(old)meta[key]=old;else delete meta[key];toast(SAVE_FAIL);return false}
+  return true;
+}
 const typeOf=c=>META.types[c[3]]||"Colorless";
 const rarOf=c=>META.rarities[c[2]]||"";
 const rarShort=c=>RAR_SHORT[rarOf(c)]||rarOf(c).split(/[\s_]+/).map(w=>w[0]).join("").toUpperCase().slice(0,3);
@@ -369,8 +390,9 @@ function setStats(s){
   for(const c of s.cards){
     const n=o[c[0]]|0, r=ro[c[0]]|0;
     if(n+r>0){have++;copies+=n+r;dup+=Math.max(0,n-1)+Math.max(0,r-1);
-      if(c[4]!=null)value+=c[4]*n;else nop+=n;
-      if(r){if(revPrice(c)!=null)value+=revPrice(c)*r;else nop+=r}}
+      const pn=priceN(s,c), pr=priceR(s,c);
+      if(pn!=null)value+=pn*n;else nop+=n;
+      if(r){if(pr!=null)value+=pr*r;else nop+=r}}
     else if(c[4]!=null)missCost+=c[4]; else missNoPrice++;
   }
   return {have,copies,value,missCost,missNoPrice,dup,nop,total:s.cards.length};
@@ -447,14 +469,14 @@ function setCount(sid,num,n,isRev){
 const SAVE_FAIL="Bewaren lukte niet: de opslag van dit toestel is vol of geblokkeerd. Er is niets gewijzigd.";
 /* Neemt de bewaarde verzameling over in het geheugen. Bij een leesfout of een onbruikbare waarde blijft het geheugen staan. */
 function syncStore(){
-  for(const [k,set] of [[LS_OWNED,v=>owned=v],[LS_REV,v=>rev=v]]){
+  for(const [k,set] of [[LS_OWNED,v=>owned=v],[LS_REV,v=>rev=v],[LS_META,v=>meta=v]]){
     let v;try{v=JSON.parse(localStorage.getItem(k))}catch{continue}
     if(v&&typeof v==="object"&&!Array.isArray(v))set(v);
   }
 }
 /* Een ander venster van de app heeft iets bewaard: neem het over en teken opnieuw */
 addEventListener("storage",e=>{
-  if(mode==="loading"||(e.key!==null&&e.key!==LS_OWNED&&e.key!==LS_REV&&e.key!==LS_LOG))return;
+  if(mode==="loading"||(e.key!==null&&e.key!==LS_OWNED&&e.key!==LS_REV&&e.key!==LS_LOG&&e.key!==LS_META))return;
   syncStore();const l=lsGet(LS_LOG,[]);if(Array.isArray(l))log=l;
   render(false);if(sheetRef)drawSheet();
 });
@@ -484,12 +506,12 @@ async function refreshPrice(s,c){
     const cm=(d.pricing&&d.pricing.cardmarket)||{}, pick=ks=>{for(const x of ks)if(cm[x])return Math.round(cm[x]*100)/100;return null};
     fresh[k]=[pick(["trend","avg7","avg"]),pick(["trend-holo","avg7-holo","avg-holo"]),today];
     lsSet(LS_PRICES,fresh);applyFresh();
-    if(sheetRef&&sheetRef.s===s&&sheetRef.c===c)drawSheet();
+    const ae=document.activeElement;if(sheetRef&&sheetRef.s===s&&sheetRef.c===c&&!(ae&&ae.dataset&&ae.dataset.meta))drawSheet();   // niet opnieuw tekenen terwijl je taal, staat of prijs invult
   }catch{}
 }
 /* ---------- back-up ---------- */
 function exportBackup(){
-  const blob=new Blob([JSON.stringify({app:"kaartenmap",v:1,date:new Date().toISOString(),owned,rev})],{type:"application/json"});
+  const blob=new Blob([JSON.stringify({app:"kaartenmap",v:1,date:new Date().toISOString(),owned,rev,meta})],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="kaartenmap-backup-"+new Date().toISOString().slice(0,10)+".json";
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -500,8 +522,8 @@ async function importBackup(file){
     const plain=v=>v&&typeof v==="object"&&!Array.isArray(v);
     if(d.app!=="kaartenmap"||!plain(d.owned)||(d.rev!=null&&!plain(d.rev)))throw 0;
     if(!confirm("Je huidige verzameling op dit toestel wordt vervangen door de back-up van "+String(d.date||"").slice(0,10)+". Doorgaan?"))return;
-    const o=owned,r=rev;owned=d.owned||{};rev=d.rev||{};
-    if(!lsSet(LS_OWNED,owned)||!lsSet(LS_REV,rev)){owned=o;rev=r;lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);toast(SAVE_FAIL);return}
+    const o=owned,r=rev,mm=meta;owned=d.owned||{};rev=d.rev||{};meta=plain(d.meta)?d.meta:{};
+    if(!lsSet(LS_OWNED,owned)||!lsSet(LS_REV,rev)||!lsSet(LS_META,meta)){owned=o;rev=r;meta=mm;lsSet(LS_OWNED,owned);lsSet(LS_REV,rev);lsSet(LS_META,meta);toast(SAVE_FAIL);return}
     log=[];lsSet(LS_LOG,log);ui.removed={};ui.pages={};lsSet(LS_UI,ui);   // het logboek hoorde bij de vorige verzameling
     render(true);toast("Back-up teruggezet.");
   }catch{toast("Dit bestand is geen geldige Kaartenmap-back-up of kaartenlijst.")}
@@ -517,7 +539,7 @@ async function fetchList(){
 /* Kaartenlijst toevoegen: {app:"kaartenmap",type:"toevoegen",cards:[{set,num,n,r}]}. Vult aan en verlaagt nooit een aantal. */
 function mergeCards(d){
   if(!Array.isArray(d.cards))throw 0;
-  const todo=[],sets=new Set(),R=ui.removed||{};let skip=0,kept=0;
+  const todo=[],mt=[],sets=new Set(),R=ui.removed||{};let skip=0,kept=0;
   for(const x of d.cards){
     const s=SET_BY_ID[x&&x.set], c=s&&s.cards.find(k=>k[0]===String(x.num));
     if(!c){skip++;continue}
@@ -527,16 +549,28 @@ function mergeCards(d){
     const addN=moreN&&!R[s.id+"|"+c[0]+"|0"], addR=moreR&&!R[s.id+"|"+c[0]+"|1"];   // wat je zelf op 0 zette, komt niet terug
     if((moreN&&!addN)||(moreR&&!addR))kept++;
     if(addN||addR){todo.push([s,c,addN?n:0,addR?r:0]);sets.add(s.id)}
+    const cur=metaOf(s,c), add={};
+    if(lblOf(LANGS,x.l)&&x.l!=="en"&&!cur.l)add.l=x.l;
+    if(x.c&&lblOf(CONDS,x.c)&&!cur.c)add.c=x.c;
+    if(typeof x.p==="number"&&x.p>=0&&cur.p==null)add.p=x.p;
+    if(Object.keys(add).length&&(has(s.id,c[0])||addN||addR))mt.push([s,c,add]);
+  }
+  const applyMeta=()=>{for(const [s,c,add] of mt)for(const k in add)setMeta(s,c,k,add[k])};
+  const mtTxt=mt.length?` Bij ${mt.length} ${mt.length===1?"kaart wordt":"kaarten worden"} taal, staat of eigen prijs ingevuld.`:"";
+  if(!todo.length&&mt.length){
+    if(!confirm(mtTxt.trim()+" Doorgaan?"))return;
+    applyMeta();render(true);toast(`Taal, staat of eigen prijs ingevuld bij ${mt.length} ${mt.length===1?"kaart":"kaarten"}.`);return;
   }
   const keptTxt=kept?` ${kept} ${kept===1?"kaart die je zelf had weggehaald, blijft":"kaarten die je zelf had weggehaald, blijven"} weg.`:"";
   if(!todo.length){toast((skip?`Niets toegevoegd: ${skip} ${skip===1?"regel":"regels"} niet herkend.`:"Alles uit deze lijst had je al.")+keptTxt);return}
   const names=todo.length<=5?": "+todo.map(x=>x[1][1]).join(", "):"";
-  if(!confirm(`${todo.length} ${todo.length===1?"kaart wordt":"verschillende kaarten worden"} toegevoegd of aangevuld in ${sets.size} ${sets.size===1?"map":"mappen"}${names}. Wat je al had blijft staan.${keptTxt} Doorgaan?`))return;
+  if(!confirm(`${todo.length} ${todo.length===1?"kaart wordt":"verschillende kaarten worden"} toegevoegd of aangevuld in ${sets.size} ${sets.size===1?"map":"mappen"}${names}. Wat je al had blijft staan.${keptTxt}${mtTxt} Doorgaan?`))return;
   let fail=false;
   for(const [s,c,n,r] of todo){
     if(n>count(s.id,c[0])&&!setCount(s.id,c[0],n)){fail=true;break}
     if(r>rcount(s.id,c[0])&&!setCount(s.id,c[0],r,true)){fail=true;break}
   }
+  if(!fail)applyMeta();
   render(true);
   if(fail){toast("Bewaren lukte niet: de opslag van dit toestel is vol of geblokkeerd. De lijst is niet of maar deels toegevoegd.");return}
   toast(`${todo.length} ${todo.length===1?"kaart":"verschillende kaarten"} toegevoegd of aangevuld${skip?", "+skip+" niet herkend":""}.${keptTxt}`);
@@ -558,7 +592,7 @@ function picHtml(s,c,big){
   if(!u)return `<span class="pic noimg"><span class="art"></span><span class="nm">${esc(c[1])}</span></span>`;
   return `<span class="pic img"><img loading="lazy" decoding="async" alt="" src="${esc(u)}"></span>`;
 }
-const shownPrice=(s,c)=>{const n=count(s.id,c[0]),r=rcount(s.id,c[0]);return r&&!n&&revPrice(c)!=null?revPrice(c):c[4]};   // heb je alleen de reverse, dan de reverseprijs
+const shownPrice=(s,c)=>{const n=count(s.id,c[0]),r=rcount(s.id,c[0]),o=n+r?ownP(s,c):null;return o!=null?o:r&&!n&&revPrice(c)!=null?revPrice(c):c[4]};   // heb je alleen de reverse, dan de reverseprijs
 /* Prijs onder de kaart; in een smal raster zonder euroteken en vanaf 100 afgerond */
 const capPrice=(s,c)=>{const v=shownPrice(s,c);if(v==null)return "–";if(gridDims().cols<=3)return money(v);return v>=100?String(Math.round(v)):money(v).replace(/^€\s*/,"")};
 /* Kleur per serie, zodat een kleur iets betekent; groen blijft voor "in bezit" */
@@ -576,7 +610,7 @@ function tile(s,c,tag="button",big){
     aria-label="${esc(c[1])}, nummer ${esc(c[0])}, ${t?t+" in bezit":"ontbreekt"}, ${money(shownPrice(s,c))}">
     ${sleeve?`<span class="pic sleeve"><b class="num">${esc(c[0])}</b><span>${esc(c[1])}</span></span>`:picHtml(s,c,big)}
     ${big?"":`<span class="cap2 num"><span>${ui.numOn!==false&&!sleeve?esc(c[0]):""}</span><span>${ui.priceOn!==false?capPrice(s,c):""}</span></span>`}
-    <span class="chk num">${t>1?"×"+t:"✓"}</span><span class="rv">R</span></${tag}>`;
+    <span class="chk num">${t>1?"×"+t:"✓"}</span><span class="rv">R</span>${t&&metaOf(s,c).l&&metaOf(s,c).l!=="en"?`<span class="lng">${esc(metaOf(s,c).l.toUpperCase())}</span>`:""}</${tag}>`;
 }
 function binder(s){
   const st=setStats(s), pct=st.total?Math.round(st.have/st.total*100):0;
@@ -717,7 +751,7 @@ function viewSet(s){
 }
 function cardRow(s,c,extra,price){
   return `<button class="crow" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-set="${s.id}" data-num="${esc(c[0])}">
-    ${imgOf(s,c)?`<img class="th" loading="lazy" decoding="async" alt="" src="${esc(imgOf(s,c))}">`:"<i></i>"}<span><span class="nm">${esc(c[1])}</span><br><span class="muted small">${esc(s.name)} · nr. ${esc(c[0])} · ${esc(rarShort(c))}${extra||""}</span></span>
+    ${imgOf(s,c)?`<img class="th" loading="lazy" decoding="async" alt="" src="${esc(imgOf(s,c))}">`:"<i></i>"}<span><span class="nm">${esc(c[1])}</span><br><span class="muted small">${esc(s.name)} · nr. ${esc(c[0])} · ${esc(rarShort(c))}${extra||""}${esc(metaTxt(s,c))}</span></span>
     <span class="pr num">${money(price===undefined?shownPrice(s,c):price)}</span></button>`;
 }
 function viewMissing(){
@@ -752,8 +786,8 @@ function viewDup(){
   const rows=[];let over=0,val=0;
   for(const s of SETS)for(const c of s.cards){
     const n=count(s.id,c[0]),r=rcount(s.id,c[0]);
-    if(n>1){rows.push([s,c,n,false,c[4]]);over+=n-1;if(c[4]!=null)val+=c[4]*(n-1)}
-    if(r>1){const p=revPrice(c);rows.push([s,c,r,true,p]);over+=r-1;if(p!=null)val+=p*(r-1)}
+    if(n>1){const p=priceN(s,c);rows.push([s,c,n,false,p]);over+=n-1;if(p!=null)val+=p*(n-1)}
+    if(r>1){const p=priceR(s,c);rows.push([s,c,r,true,p]);over+=r-1;if(p!=null)val+=p*(r-1)}
   }
   if(!rows.length)return `${subTop("Dubbel")}<div class="empty">Je hebt geen dubbele kaarten. Zodra je van een kaart meer dan één exemplaar hebt, staat hij hier.</div>`;
   const extra=x=>x[4]==null?-1:x[4]*(x[2]-1);
@@ -769,7 +803,7 @@ function viewNoPrice(){
   const rows=[];
   for(const s of SETS)for(const c of s.cards){
     const n=count(s.id,c[0]),r=rcount(s.id,c[0]);
-    if((n&&c[4]==null)||(r&&revPrice(c)==null))rows.push([s,c,(c[4]==null?n:0)+(revPrice(c)==null?r:0)]);
+    if((n&&priceN(s,c)==null)||(r&&priceR(s,c)==null))rows.push([s,c,(priceN(s,c)==null?n:0)+(priceR(s,c)==null?r:0)]);
   }
   if(!rows.length)return `${subTop("Zonder prijs")}<div class="empty">Al je kaarten hebben een prijs.</div>`;
   return `${subTop("Zonder prijs")}
@@ -844,15 +878,22 @@ const sw=(k,l,sub)=>`<label class="prow"><span>${l}${sub?`<br><span class="muted
 function cardSheetHtml(){
   const {s,c}=sheetRef, n=count(s.id,c[0]), r=rcount(s.id,c[0]);
   const q=encodeURIComponent(c[1]+" "+s.name);
-  const tot=(c[4]!=null?c[4]*n:0)+(revPrice(c)!=null?revPrice(c)*r:0);
+  const tot=(priceN(s,c)!=null?priceN(s,c)*n:0)+(priceR(s,c)!=null?priceR(s,c)*r:0);
+  const m=metaOf(s,c), own=n+r?ownP(s,c):null, off=n+r&&own==null&&((m.l&&m.l!=="en")||["gd","lp","pl","po"].includes(m.c));
+  const sel=(k,L,cur)=>`<select data-meta="${k}">${L.map(([v,l])=>`<option value="${v}"${v===cur?" selected":""}>${l}</option>`).join("")}</select>`;
+  const metaHtml=n+r?`<div class="mgrid"><label>Taal${sel("l",LANGS,m.l||"en")}</label><label>Staat${sel("c",CONDS,m.c||"")}</label></div>
+    <label class="mprice">Eigen prijs per stuk in euro (optioneel)<input type="text" inputmode="decimal" data-meta="p" autocomplete="off" value="${own!=null?own.toFixed(2).replace(".",","):""}" placeholder="${c[4]!=null?"Leeg = Cardmarket "+money(c[4]):"Bijvoorbeeld 2,50"}"></label>
+    <p class="muted small" style="margin:0">Taal, staat en eigen prijs gelden voor al je exemplaren van deze kaart.</p>`:"";
   return `<div class="head">${tile(s,c,"div",true)}
     <div><h3>${esc(c[1])}</h3>
       <div class="muted small">${esc(s.name)} · nr. ${esc(c[0])} van ${s.printed}</div>
       <div class="muted small">${esc(rarOf(c))} · ${esc(TYPE_NL[typeOf(c)]||typeOf(c))}</div>
       <div class="price num" style="margin-top:10px">${money(shownPrice(s,c))}</div>
-      <div class="muted small">${shownPrice(s,c)==null?"Geen Cardmarket-prijs bekend":"Cardmarket-trendprijs per stuk"}${n+r>1&&tot?" · samen "+money(tot):""}</div></div></div>
+      <div class="muted small">${own!=null?"Je eigen prijs per stuk":shownPrice(s,c)==null?"Geen Cardmarket-prijs bekend":"Cardmarket-trendprijs per stuk"}${n+r>1&&tot?" · samen "+money(tot):""}</div>
+      ${off?`<div class="small" style="color:var(--warn);margin-top:4px">Deze prijs gaat uit van een Engelse kaart in nette staat. Vul hieronder je eigen prijs in als die afwijkt.</div>`:""}</div></div>
     ${stepper(hasRev(c)?"Gewone versie":"Aantal in bezit",n,"n",hasRev(c)?money(c[4]):"")}
     ${hasRev(c)?stepper("Reverse holo",r,"r",c[5]?money(c[5]):"geen aparte prijs bekend"):""}
+    ${metaHtml}
     ${current.set===s?"":`<button class="btn ghost" data-jump>Bekijk in map ${esc(s.name)}</button>`}
     <a class="btn ghost" href="https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${q}" target="_blank" rel="noopener">Zoek op Cardmarket</a>
     <button class="btn" data-close>Klaar</button>`;
@@ -938,6 +979,11 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{
   const t=e.target;
   if(t.id==="backupfile"){if(t.files[0])importBackup(t.files[0]).then(()=>{t.value=""});return}
+  if(t.dataset.meta&&sheetRef&&sheetRef.kind==="card"){
+    const {s,c}=sheetRef,k=t.dataset.meta;let v=t.value;
+    if(k==="p"){v=v.trim().replace(/^€\s*/,"").replace(",",".");if(v!==""){v=Math.round(parseFloat(v)*100)/100;if(!(v>=0)){toast("Vul een bedrag in, bijvoorbeeld 2,50.");drawSheet();return}}}
+    setMeta(s,c,k,v);drawSheet();return;
+  }
   if(t.id==="pgsel"){pageIdx=+t.value;$("gridwrap").innerHTML=gridHtml(current.set);return}
   if(t.dataset.ui){ui[t.dataset.ui]=t.checked;saveUi();render(false);return}
   if(t.id==="setSort")ui.setSort=t.value;else if(t.id==="missSet")ui.missSet=t.value;else return;
@@ -981,6 +1027,7 @@ addEventListener("hashchange",route);
   owned=lsGet(LS_OWNED,{})||{};rev=lsGet(LS_REV,{})||{};
   fresh=lsGet(LS_PRICES,{})||{};applyFresh();
   log=lsGet(LS_LOG,[])||[];if(!Array.isArray(log))log=[];
+  meta=lsGet(LS_META,{})||{};if(typeof meta!=="object"||Array.isArray(meta))meta={};
   document.querySelectorAll("nav a").forEach(a=>a.insertAdjacentHTML("afterbegin",ic({sets:"books",ontbreekt:"miss",waarde:"coin"}[a.dataset.tab])));
   if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
   route();
