@@ -278,6 +278,7 @@ nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
 .hero{margin:2px 0 14px}
 .hero .big{font:800 42px/1 var(--display);letter-spacing:-.01em}
 .hero .sub{margin-top:6px;font-size:13px;color:var(--muted)}
+.hero .sub a{display:inline-block;padding:6px 0;color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .mrow{grid-template-columns:54px minmax(0,1fr) auto}
 .lg{width:54px;height:34px;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;padding:3px;overflow:hidden;flex:none}
 .lg img{max-width:100%;max-height:100%;object-fit:contain;display:block}
@@ -620,7 +621,7 @@ function viewSets(){
       <button class="tb" data-backup="fetch" aria-label="Kaartenlijst ophalen">${ic("down")}<span>Kaartenlijst</span></button>
       <button class="ib" data-open="menu" aria-label="Menu: wijzigingen en back-up">${ic("dots")}</button></span></div>
   <div class="hero"><div class="big num">${money(value)}</div>
-    <div class="sub num">${copies} ${copies===1?"kaart":"kaarten"} · ${uniq} uniek · ${dup} dubbel${nop?` · ${nop} zonder prijs`:""}</div></div>
+    <div class="sub num">${copies} ${copies===1?"kaart":"kaarten"} · ${uniq} uniek · ${dup?`<a href="#dubbel">${dup} dubbel</a>`:"0 dubbel"}${nop?` · <a href="#zonderprijs">${nop} zonder prijs</a>`:""}</div></div>
   <input class="search" id="q" type="search" maxlength="60" placeholder="Zoek: naam, 045/198 of SVP 205" aria-label="Zoek in alle mappen op naam of kaartnummer" value="${esc(query)}" autocomplete="off" style="margin-top:0">
   <div id="results">${searchResults()}</div>
   <div id="browse"${query.trim().length>1?" hidden":""}>
@@ -711,10 +712,10 @@ function viewSet(s){
   ${fl?`<p class="muted small fnote"><span>Je ziet ${fl}.${pinned.size?" Wat je net hebt geopend of gewijzigd, blijft staan tot je de map verlaat.":""}</span><button data-reset>Alles tonen</button></p>`:""}
   <div id="gridwrap">${gridHtml(s)}</div>`;
 }
-function cardRow(s,c,extra){
+function cardRow(s,c,extra,price){
   return `<button class="crow" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-set="${s.id}" data-num="${esc(c[0])}">
     ${imgOf(s,c)?`<img class="th" loading="lazy" decoding="async" alt="" src="${esc(imgOf(s,c))}">`:"<i></i>"}<span><span class="nm">${esc(c[1])}</span><br><span class="muted small">${esc(s.name)} · nr. ${esc(c[0])} · ${esc(rarShort(c))}${extra||""}</span></span>
-    <span class="pr num">${money(shownPrice(s,c))}</span></button>`;
+    <span class="pr num">${money(price===undefined?shownPrice(s,c):price)}</span></button>`;
 }
 function viewMissing(){
   const started=SETS.filter(s=>setStats(s).have>0);
@@ -739,6 +740,40 @@ function viewMissing(){
   ${rows.length?`<div class="list">${shown.map(([s,c])=>cardRow(s,c)).join("")}</div>${rows.length>shown.length?`<p class="note">De eerste ${shown.length} van ${rows.length} kaarten. Kies een map om minder te zien.</p>`:""}`
     :`<div class="empty">Niets meer nodig. Deze selectie is compleet.</div>`}
   ${priceNote()}`;
+}
+/* Dubbel: elke versie waar je er meer dan één van hebt. Een reverse holo naast een gewone telt niet als dubbel. */
+function subTop(title){
+  return `<div class="top"><button class="ib" data-go="sets" aria-label="Terug naar mappen">${ic("back")}</button><h1>${title}</h1></div>`;
+}
+function viewDup(){
+  const rows=[];let over=0,val=0;
+  for(const s of SETS)for(const c of s.cards){
+    const n=count(s.id,c[0]),r=rcount(s.id,c[0]);
+    if(n>1){rows.push([s,c,n,false,c[4]]);over+=n-1;if(c[4]!=null)val+=c[4]*(n-1)}
+    if(r>1){const p=revPrice(c);rows.push([s,c,r,true,p]);over+=r-1;if(p!=null)val+=p*(r-1)}
+  }
+  if(!rows.length)return `${subTop("Dubbel")}<div class="empty">Je hebt geen dubbele kaarten. Zodra je van een kaart meer dan één exemplaar hebt, staat hij hier.</div>`;
+  const extra=x=>x[4]==null?-1:x[4]*(x[2]-1);
+  rows.sort((a,b)=>extra(b)-extra(a)||b[2]-a[2]||a[1][1].localeCompare(b[1][1]));
+  return `${subTop("Dubbel")}
+  <div class="hero"><div class="big num">${over}</div>
+    <div class="sub num">${over===1?"exemplaar":"exemplaren"} over van ${rows.length} ${rows.length===1?"kaart":"kaarten"} · ${money(val)} waard</div></div>
+  <div class="list">${rows.map(([s,c,k,isR,p])=>cardRow(s,c,`${isR?" · reverse holo":""} · ×${k}, ${k-1} over`,p==null?null:p*(k-1))).join("")}</div>
+  <p class="note">Rechts staat wat de exemplaren die je over hebt samen waard zijn. Een reverse holo naast een gewone versie telt niet als dubbel. Tik op een kaart om het aantal aan te passen.</p>
+  ${priceNote()}`;
+}
+function viewNoPrice(){
+  const rows=[];
+  for(const s of SETS)for(const c of s.cards){
+    const n=count(s.id,c[0]),r=rcount(s.id,c[0]);
+    if((n&&c[4]==null)||(r&&revPrice(c)==null))rows.push([s,c,(c[4]==null?n:0)+(revPrice(c)==null?r:0)]);
+  }
+  if(!rows.length)return `${subTop("Zonder prijs")}<div class="empty">Al je kaarten hebben een prijs.</div>`;
+  return `${subTop("Zonder prijs")}
+  <div class="hero"><div class="big num">${rows.reduce((a,x)=>a+x[2],0)}</div>
+    <div class="sub">${rows.length===1?"kaart telt":"kaarten tellen"} niet mee in je waarde, omdat Cardmarket er geen prijs voor geeft</div></div>
+  <div class="list">${rows.map(([s,c,k])=>cardRow(s,c,k>1?" · ×"+k:"",null)).join("")}</div>
+  <p class="note">Tik op een kaart en kies "Zoek op Cardmarket" om zelf te kijken wat hij ongeveer opbrengt.</p>`;
 }
 function viewValue(){
   const rows=[];let total=0;const perSet=[];
@@ -769,7 +804,7 @@ function route(){
   pinned.clear();      // een open venster hoort bij het scherm dat je verlaat
   const h=(location.hash||"#sets").slice(1);
   if(h.startsWith("set-")&&SET_BY_ID[h.slice(4)]){if(!current.set||current.set.id!==h.slice(4)){setQuery="";pageIdx=Math.floor(((ui.pages||{})[h.slice(4)]|0)/spreadN());showSearch=false}current={view:"set",set:SET_BY_ID[h.slice(4)]}}
-  else if(h==="ontbreekt"||h==="waarde")current={view:h,set:null};
+  else if(h==="ontbreekt"||h==="waarde"||h==="dubbel"||h==="zonderprijs")current={view:h,set:null};
   else current={view:"sets",set:null};
   const j=jump;jump=null;
   if(j&&current.set&&current.set.id===j.sid){      // open de map op de pagina van die kaart, ook als een filter hem zou verbergen
@@ -785,9 +820,9 @@ function route(){
 function render(top){
   const a=$("app"), y=window.scrollY;
   a.classList.toggle("setview",current.view==="set");
-  a.innerHTML=current.view==="set"?viewSet(current.set):current.view==="ontbreekt"?viewMissing():current.view==="waarde"?viewValue():viewSets();
+  a.innerHTML=current.view==="set"?viewSet(current.set):current.view==="ontbreekt"?viewMissing():current.view==="waarde"?viewValue():current.view==="dubbel"?viewDup():current.view==="zonderprijs"?viewNoPrice():viewSets();
   document.querySelectorAll("nav a").forEach(n=>{
-    const on=n.dataset.tab===(current.view==="set"?"sets":current.view);
+    const on=n.dataset.tab===(["set","dubbel","zonderprijs"].includes(current.view)?"sets":current.view);
     if(on)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current")});
   window.scrollTo(0,top?0:y);
 }
