@@ -550,9 +550,12 @@ function statusHtml(){
   const t=mode==="local"?"Bewaard op dit toestel":"Verzameling laden…";
   return `<span class="status ${mode}"><i></i>${t}</span>`;
 }
+/* Plaatje van een kaart: eerst tcgdex (s.ib + c[6]), anders de reservebron per kaartnummer (s.alt), anders geen */
+const imgOf=(s,c,big)=>c[6]&&s.ib?`${s.ib}/${c[6]}/${big?"high":"low"}.webp`:s.alt&&s.alt[c[0]]?`https://images.scrydex.com/pokemon/${s.alt[c[0]]}/${big?"large":"small"}`:"";
 function picHtml(s,c,big){
-  if(!c[6]||!s.ib)return `<span class="pic noimg"><span class="art"></span><span class="nm">${esc(c[1])}</span></span>`;
-  return `<span class="pic img"><img loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/${esc(c[6])}/${big?"high":"low"}.webp"></span>`;
+  const u=imgOf(s,c,big);
+  if(!u)return `<span class="pic noimg"><span class="art"></span><span class="nm">${esc(c[1])}</span></span>`;
+  return `<span class="pic img"><img loading="lazy" decoding="async" alt="" src="${esc(u)}"></span>`;
 }
 const shownPrice=(s,c)=>{const n=count(s.id,c[0]),r=rcount(s.id,c[0]);return r&&!n&&revPrice(c)!=null?revPrice(c):c[4]};   // heb je alleen de reverse, dan de reverseprijs
 /* Prijs onder de kaart; in een smal raster zonder euroteken en vanaf 100 afgerond */
@@ -710,7 +713,7 @@ function viewSet(s){
 }
 function cardRow(s,c,extra){
   return `<button class="crow" style="--t:${TYPE_COLOR[typeOf(c)]||TYPE_COLOR.Colorless}" data-set="${s.id}" data-num="${esc(c[0])}">
-    ${c[6]&&s.ib?`<img class="th" loading="lazy" decoding="async" alt="" src="${esc(s.ib)}/${esc(c[6])}/low.webp">`:"<i></i>"}<span><span class="nm">${esc(c[1])}</span><br><span class="muted small">${esc(s.name)} · nr. ${esc(c[0])} · ${esc(rarShort(c))}${extra||""}</span></span>
+    ${imgOf(s,c)?`<img class="th" loading="lazy" decoding="async" alt="" src="${esc(imgOf(s,c))}">`:"<i></i>"}<span><span class="nm">${esc(c[1])}</span><br><span class="muted small">${esc(s.name)} · nr. ${esc(c[0])} · ${esc(rarShort(c))}${extra||""}</span></span>
     <span class="pr num">${money(shownPrice(s,c))}</span></button>`;
 }
 function viewMissing(){
